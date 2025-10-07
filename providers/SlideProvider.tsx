@@ -1,0 +1,61 @@
+"use client";
+
+import React, { createContext, useContext, useState, useCallback } from 'react';
+import { Slide, Presentation } from '@/types/slide';
+
+interface SlideContextType {
+  slides: Slide[];
+  presentation: Presentation | null;
+  addSlides: (slides: Slide[]) => void;
+  updateSlide: (id: string, updates: Partial<Slide>) => void;
+  deleteSlide: (id: string) => void;
+  clearSlides: () => void;
+  setPresentation: (presentation: Presentation) => void;
+}
+
+const SlideContext = createContext<SlideContextType | undefined>(undefined);
+
+export function SlideProvider({ children }: { children: React.ReactNode }) {
+  const [slides, setSlides] = useState<Slide[]>([]);
+  const [presentation, setPresentation] = useState<Presentation | null>(null);
+
+  const addSlides = useCallback((newSlides: Slide[]) => {
+    setSlides(prev => [...prev, ...newSlides]);
+  }, []);
+
+  const updateSlide = useCallback((id: string, updates: Partial<Slide>) => {
+    setSlides(prev =>
+      prev.map(slide => slide.id === id ? { ...slide, ...updates } : slide)
+    );
+  }, []);
+
+  const deleteSlide = useCallback((id: string) => {
+    setSlides(prev => prev.filter(slide => slide.id !== id));
+  }, []);
+
+  const clearSlides = useCallback(() => {
+    setSlides([]);
+  }, []);
+
+  return (
+    <SlideContext.Provider value={{
+      slides,
+      presentation,
+      addSlides,
+      updateSlide,
+      deleteSlide,
+      clearSlides,
+      setPresentation,
+    }}>
+      {children}
+    </SlideContext.Provider>
+  );
+}
+
+export function useSlides() {
+  const context = useContext(SlideContext);
+  if (context === undefined) {
+    throw new Error('useSlides must be used within a SlideProvider');
+  }
+  return context;
+}
