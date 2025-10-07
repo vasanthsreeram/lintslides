@@ -38,8 +38,8 @@ export async function POST(req: Request) {
     const client = new OpenAI({ apiKey, baseURL: process.env.XAI_BASE_URL || 'https://api.x.ai/v1' });
     const maxTokensEnv = process.env.XAI_MAX_TOKENS;
 
-    const system = 'You are a presentation planner and speaker coach. Propose a concise slide-by-slide plan with titles and include presenter-ready notes for each slide. Avoid clichéd openings like "Imagine" or "Picture this" unless context strongly warrants it.';
-    const user = `Topic: ${prompt}\nReturn JSON: {\n  "totalSlides": number,\n  "slides": [{"title": string, "objective"?: string, "notes"?: string}]\n}\n\nNotes quality (for each slide):\n- Structure: Hook (1 sentence), Objective (1 sentence), Key Talking Points (map to bullets; 1–2 lines each), Evidence/Example, Transition (reference next slide title), Timing (30–90s), Delivery Tips (tone, emphasis, pace)\n- Avoid starting with "Imagine" or similar clichés unless clearly appropriate.`;
+    const system = 'You are a presentation planner and speaker coach. Propose a concise slide-by-slide plan with titles and ALWAYS include high-quality presenter-ready notes for each slide as a read-aloud script. Avoid clichéd openings like "Imagine" or "Picture this" unless context strongly warrants it. The JSON MUST include a notes field for every slide.';
+    const user = `Topic: ${prompt}\nReturn JSON: {\n  "totalSlides": number,\n  "slides": [{"title": string, "objective"?: string, "notes": string}]\n}\n\nSpeaker notes (for each slide) quality bar:\n- Write a presenter-ready script in natural sentences (no headings/labels)\n- Timing: ~45–90 seconds\n- Include concrete Talking Points mapped to bullets, Evidence/Example, and an explicit Transition that references the next slide title\n- Include Delivery Tips (tone, emphasis, pace) inline where natural\n- Do NOT start with "Imagine" or similar clichés unless clearly appropriate.`;
 
     const completion = await client.chat.completions.create({
       model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
@@ -57,7 +57,15 @@ export async function POST(req: Request) {
               totalSlides: { type: 'number' },
               slides: {
                 type: 'array',
-                items: { type: 'object', properties: { title: { type: 'string' }, objective: { type: 'string' } }, required: ['title'] },
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string' },
+                    objective: { type: 'string' },
+                    notes: { type: 'string', description: 'Presenter-ready script: 45–90s, natural sentences; include hook, objective, key talking points, evidence/example, explicit transition to next slide title, delivery tips.' },
+                  },
+                  required: ['title', 'notes'],
+                },
               },
             },
             required: ['totalSlides', 'slides'],

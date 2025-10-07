@@ -38,6 +38,12 @@ export function InputForm() {
       isStreaming: true,
     });
 
+    // Show initial decision step
+    updateMessage(assistantMessageId, {
+      appendContent: 'Deciding best action…',
+      isStreaming: true,
+    });
+
     setIsGenerating(true);
 
     try {
@@ -68,16 +74,44 @@ export function InputForm() {
       }
 
       if (agent.action === 'generate') {
+        updateMessage(assistantMessageId, {
+          appendContent: 'Action: generate slides',
+          isStreaming: true,
+        });
         const generatedSlides: any[] = [];
         await generate(
           userMessage,
           async (plan) => {
-            const titlesArr: string[] = Array.isArray(plan?.slides) ? plan.slides.map((s: any) => s.title) : [];
+            const slidesArr: any[] = Array.isArray(plan?.slides) ? plan.slides : [];
+            const titlesArr: string[] = slidesArr.map((s: any) => s.title);
             setPlanTitles(titlesArr);
             setLastTopic(userMessage);
-            const titles = titlesArr.map((t, i) => `${i + 1}. ${t}`).join('\n');
+
+            // Stream the full plan with speaker notes
             updateMessage(assistantMessageId, {
-              content: `Plan:\n${titles || '(no titles)'}\n\nStarting generation…`,
+              appendContent: `Plan (${slidesArr.length || 0} slides):`,
+              isStreaming: true,
+            });
+            for (let i = 0; i < slidesArr.length; i++) {
+              const s = slidesArr[i] || {};
+              const title = s.title || `Slide ${i + 1}`;
+              const notes = (s.notes || '').toString().trim();
+              const objective = (s.objective || '').toString().trim();
+              const parts = [
+                `${i + 1}. ${title}`,
+                objective ? `Objective: ${objective}` : '',
+                notes ? `Speaker notes: ${notes}` : 'Speaker notes: (none)',
+              ].filter(Boolean);
+              updateMessage(assistantMessageId, {
+                appendContent: parts.join('\n'),
+                isStreaming: true,
+              });
+              // Small yield to feel streamed
+              // eslint-disable-next-line no-await-in-loop
+              await new Promise((r) => setTimeout(r, 10));
+            }
+            updateMessage(assistantMessageId, {
+              appendContent: `\nStarting generation…`,
               isStreaming: true,
             });
           },
@@ -85,21 +119,21 @@ export function InputForm() {
             generatedSlides.push(slide);
             addSlides([slide]);
             updateMessage(assistantMessageId, {
-              content: `Created slide ${slideNumber}/${totalSlides}.`,
-              slides: generatedSlides,
+              appendContent: `Created slide ${slideNumber}/${totalSlides}${slide?.title ? ` — ${slide.title}` : ''}.`,
+              appendSlides: [slide],
               isStreaming: true,
             });
           },
           () => {
             updateMessage(assistantMessageId, {
-              content: `Generated ${generatedSlides.length} slides successfully!`,
+              appendContent: `Generated ${generatedSlides.length} slides successfully!`,
               isStreaming: false,
               slides: generatedSlides,
             });
           },
           (status) => {
             updateMessage(assistantMessageId, {
-              content: status,
+              appendContent: status,
               isStreaming: true,
             });
           }
@@ -109,13 +143,21 @@ export function InputForm() {
       }
 
       if (agent.action === 'edited') {
+        updateMessage(assistantMessageId, {
+          appendContent: 'Action: edit slide',
+          isStreaming: true,
+        });
         const targetIndex = agent.targetSlideIndex;
         if (typeof targetIndex === 'number' && slides[targetIndex]) {
           const slide = slides[targetIndex];
           setEditingSlideId(slide.id);
+          updateMessage(assistantMessageId, {
+            appendContent: `Editing slide ${targetIndex + 1}${slide.title ? ` — ${slide.title}` : ''}…`,
+            isStreaming: true,
+          });
           await editSlide(slide.id, slide, userMessage);
           updateMessage(assistantMessageId, {
-            content: `Updated slide ${targetIndex + 1} successfully.`,
+            appendContent: `Updated slide ${targetIndex + 1} successfully.`,
             isStreaming: false,
           });
           setEditingSlideId(null);

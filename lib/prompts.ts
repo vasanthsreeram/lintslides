@@ -17,7 +17,7 @@ You must respond with a JSON object containing an array of slides. Each slide sh
    - Add concrete examples or data points where helpful.
    - End with an explicit transition that references the next slide title.
    - Avoid clichéd openings like "Imagine" or "Picture this" unless clearly warranted.
-   Notes will be displayed beneath each slide for the presenter.`;
+   Notes will be displayed beneath each slide for the presenter.
 7. Layout: Prefer compact, Apple Keynote–like aesthetics. If needed, provide a concise HTML snippet in the \`html\` field using minimal inline styles (no scripts) to ensure content fits in a 16:9 slide without overflow. Use a safe container layout that cannot overflow the slide box (e.g., grid with padding, clamp-based font sizes, and images constrained with max-width:100% and max-height). Avoid absolute positioning except decorative overlays.
 8. Images: Use only web-accessible URLs. NEVER use local file paths (no file://, no /Users/..., no C:\\...). Prefer seeded placeholders like https://picsum.photos/seed/{stable-id}/800/600 or stable, non-random URLs.
 

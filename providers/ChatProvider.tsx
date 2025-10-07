@@ -2,11 +2,15 @@
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { Message } from '@/types/message';
+import type { Slide } from '@/types/slide';
 
 interface ChatContextType {
   messages: Message[];
   addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => string;
-  updateMessage: (id: string, updates: Partial<Message>) => void;
+  updateMessage: (
+    id: string,
+    updates: Partial<Message> & { appendContent?: string; appendSlides?: Slide[] }
+  ) => void;
   clearMessages: () => void;
   isGenerating: boolean;
   setIsGenerating: (value: boolean) => void;
@@ -28,11 +32,36 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     return newMessage.id;
   }, []);
 
-  const updateMessage = useCallback((id: string, updates: Partial<Message>) => {
-    setMessages(prev =>
-      prev.map(msg => msg.id === id ? { ...msg, ...updates } : msg)
-    );
-  }, []);
+  const updateMessage = useCallback(
+    (
+      id: string,
+      updates: Partial<Message> & { appendContent?: string; appendSlides?: Slide[] }
+    ) => {
+      setMessages(prev =>
+        prev.map(msg => {
+          if (msg.id !== id) return msg;
+
+          const { appendContent, appendSlides, ...baseUpdates } = updates;
+          const next: Message = { ...msg, ...baseUpdates } as Message;
+
+          // Handle appendContent behavior
+          if (typeof appendContent === 'string') {
+            const sep = next.content && next.content.length > 0 ? '\n' : '';
+            next.content = `${next.content || ''}${sep}${appendContent}`;
+          }
+
+          // Handle appendSlides behavior
+          if (Array.isArray(appendSlides) && appendSlides.length > 0) {
+            next.slides = [...(next.slides || []), ...appendSlides];
+          }
+
+          // Helper keys are excluded via destructuring above
+          return next;
+        })
+      );
+    },
+    []
+  );
 
   const clearMessages = useCallback(() => {
     setMessages([]);

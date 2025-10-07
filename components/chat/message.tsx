@@ -131,6 +131,7 @@ export function Message({ message }: MessageProps) {
 
     addMessage({ role: 'user', content: `Generate slides for: ${topic}` });
     const assistantMessageId = addMessage({ role: 'assistant', content: '', isStreaming: true });
+    updateMessage(assistantMessageId, { appendContent: 'Action: generate slides', isStreaming: true });
     setIsGenerating(true);
 
     try {
@@ -138,22 +139,37 @@ export function Message({ message }: MessageProps) {
       await generate(
         topic,
         async (plan) => {
-          const titlesArr: string[] = Array.isArray(plan?.slides) ? plan.slides.map((s: any) => s.title) : [];
+          const slidesArr: any[] = Array.isArray(plan?.slides) ? plan.slides : [];
+          const titlesArr: string[] = slidesArr.map((s: any) => s.title);
           setPlanTitles(titlesArr);
           setLastTopic(topic);
-          const titles = titlesArr.map((t, i) => `${i + 1}. ${t}`).join('\n');
-          updateMessage(assistantMessageId, { content: `Plan:\n${titles || '(no titles)'}\n\nStarting generation…`, isStreaming: true });
+          updateMessage(assistantMessageId, { appendContent: `Plan (${slidesArr.length || 0} slides):`, isStreaming: true });
+          for (let i = 0; i < slidesArr.length; i++) {
+            const s = slidesArr[i] || {};
+            const title = s.title || `Slide ${i + 1}`;
+            const notes = (s.notes || '').toString().trim();
+            const objective = (s.objective || '').toString().trim();
+            const parts = [
+              `${i + 1}. ${title}`,
+              objective ? `Objective: ${objective}` : '',
+              notes ? `Speaker notes: ${notes}` : 'Speaker notes: (none)',
+            ].filter(Boolean);
+            updateMessage(assistantMessageId, { appendContent: parts.join('\n'), isStreaming: true });
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((r) => setTimeout(r, 10));
+          }
+          updateMessage(assistantMessageId, { appendContent: `\nStarting generation…`, isStreaming: true });
         },
         (slide, slideNumber, totalSlides) => {
           generatedSlides.push(slide);
           addSlides([slide]);
-          updateMessage(assistantMessageId, { content: `Created slide ${slideNumber}/${totalSlides}.`, slides: generatedSlides, isStreaming: true });
+          updateMessage(assistantMessageId, { appendContent: `Created slide ${slideNumber}/${totalSlides}${slide?.title ? ` — ${slide.title}` : ''}.`, appendSlides: [slide], isStreaming: true });
         },
         () => {
-          updateMessage(assistantMessageId, { content: `Generated ${generatedSlides.length} slides successfully!`, isStreaming: false, slides: generatedSlides });
+          updateMessage(assistantMessageId, { appendContent: `Generated ${generatedSlides.length} slides successfully!`, isStreaming: false, slides: generatedSlides });
         },
         (status) => {
-          updateMessage(assistantMessageId, { content: status, isStreaming: true });
+          updateMessage(assistantMessageId, { appendContent: status, isStreaming: true });
         }
       );
     } catch (err) {
