@@ -41,7 +41,7 @@ export function useSlideGeneration() {
         const singleResp = await fetch('/api/generate-slide', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, plan: titles.map(t => ({ title: t })), slideNumber: i }),
+          body: JSON.stringify({ prompt, plan: Array.isArray(plan?.slides) ? plan.slides : titles.map(t => ({ title: t })), slideNumber: i }),
         });
 
         if (!singleResp.ok) {

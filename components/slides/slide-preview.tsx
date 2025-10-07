@@ -13,10 +13,12 @@ interface SlidePreviewProps {
 }
 
 export function SlidePreview({ onClose }: SlidePreviewProps) {
-  const { slides, setSelectedSlideId } = useSlides();
+  const { slides, setSelectedSlideId, updateSlide } = useSlides();
   const [currentIndex, setCurrentIndex] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const retryRef = useRef<Record<string, number>>({});
+  const [notesDraft, setNotesDraft] = useState<string>("");
+  const notesRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (slides.length === 0) return;
@@ -163,6 +165,46 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
 
   const currentSlide = slides[currentIndex];
 
+  // Keep a draft of notes in sync with the current slide
+  useEffect(() => {
+    setNotesDraft(currentSlide?.notes || "");
+    // After switching slides, resize notes to fit content
+    requestAnimationFrame(() => {
+      const el = notesRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      const maxPx = Math.max(160, Math.floor(window.innerHeight * 0.8));
+      el.style.height = Math.min(el.scrollHeight, maxPx) + 'px';
+    });
+  }, [currentSlide?.id]);
+
+  const handleNotesChange = (val: string) => {
+    setNotesDraft(val);
+    if (currentSlide?.id) {
+      updateSlide(currentSlide.id, { notes: val });
+    }
+    // Auto-grow as user types
+    const el = notesRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      const maxPx = Math.max(160, Math.floor(window.innerHeight * 0.8));
+      el.style.height = Math.min(el.scrollHeight, maxPx) + 'px';
+    }
+  };
+
+  // Recalculate size on window resize for better UX
+  useEffect(() => {
+    const onResize = () => {
+      const el = notesRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      const maxPx = Math.max(160, Math.floor(window.innerHeight * 0.8));
+      el.style.height = Math.min(el.scrollHeight, maxPx) + 'px';
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   return (
     <div className="h-full flex flex-col">
       <div className="flex-none glass-strong border-b border-gray-200/50 px-6 py-4 flex items-center justify-between backdrop-blur-sm">
@@ -195,7 +237,7 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden p-6 bg-gradient-to-br from-gray-50 to-gray-100/50">
+      <div className="flex-1 overflow-auto p-6 bg-gradient-to-br from-gray-50 to-gray-100/50">
         {slides.length === 0 ? (
           <div className="h-full flex items-center justify-center">
             <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3 }} className="text-center glass p-12 rounded-2xl">
@@ -207,8 +249,8 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
             </motion.div>
           </div>
         ) : (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="h-full">
-            <div className="w-full h-full flex items-center justify-center">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="">
+            <div className="w-full flex items-center justify-center">
               <div className="relative bg-white rounded-xl shadow-2xl border border-gray-200/50 w-full max-w-5xl" style={{ aspectRatio: '16 / 9' }}>
                 <iframe ref={iframeRef} className="absolute inset-0 w-full h-full rounded-xl" sandbox="allow-same-origin" title="Slide Preview" />
                 {/* Nav controls */}
@@ -225,16 +267,21 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
               </div>
             </div>
 
-            {/* Speaker Notes Panel */}
+            {/* Speaker Notes Panel (editable) */}
             <div className="mt-4 max-w-5xl mx-auto w-full">
               <div className="glass-strong rounded-xl border border-gray-200/60 p-4">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-sm font-semibold text-gray-800">Speaker Notes</h3>
                   <div className="text-xs text-gray-500">{slides.length > 0 ? `Slide ${currentIndex + 1}/${slides.length}` : ''}</div>
                 </div>
-                <div className="text-sm text-gray-700 max-h-40 overflow-y-auto whitespace-pre-wrap leading-relaxed">
-                  {currentSlide?.notes?.trim() ? currentSlide.notes : 'No notes for this slide.'}
-                </div>
+                <textarea
+                  ref={notesRef}
+                  value={notesDraft}
+                  onChange={(e) => handleNotesChange(e.target.value)}
+                  placeholder={currentSlide ? 'Add speaker notes (details, timing, transitions)…' : 'No slide selected'}
+                  rows={8}
+                  className="w-full text-sm text-gray-800 leading-relaxed glass-strong bg-white/70 rounded-lg border border-gray-200/70 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/40 p-3 resize-y min-h-[140px] overflow-auto"
+                />
               </div>
             </div>
           </motion.div>

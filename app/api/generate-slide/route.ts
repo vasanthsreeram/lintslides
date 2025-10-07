@@ -8,7 +8,9 @@ export async function POST(req: Request) {
     }
 
     const totalSlides = plan.length;
-    const target = plan[slideNumber - 1]?.title || `Slide ${slideNumber}`;
+    const planEntry = (plan[slideNumber - 1] || {}) as any;
+    const target = planEntry?.title || `Slide ${slideNumber}`;
+    const planNotes = (planEntry?.notes as string) || '';
 
     const apiKey = process.env.XAI_API_KEY;
 
@@ -51,8 +53,10 @@ export async function POST(req: Request) {
         </div>
       </div>
     </div>
-  </body>
+ </body>
  </html>`
+        ,
+        notes: `~1 min. Speaker notes for “${target}”: Open with context, hit 2–3 key points (one sentence each), and transition to the next slide with a clear takeaway.`,
       },
     };
 
@@ -64,16 +68,56 @@ export async function POST(req: Request) {
     const maxTokensEnv = process.env.XAI_MAX_TOKENS;
 
     const system = `You are a senior presentation designer and front-end developer.
-You craft self-contained, beautiful slides as full HTML documents that ALWAYS render fully within a 16:9 viewport (no overflow or clipping).`;
-    const user = `Task: First, consider the full plan of slides for a presentation on the topic below. Then, generate ONLY slide ${slideNumber} of ${totalSlides} as a complete HTML document with its own inline styles (no external scripts). Images may be included directly via web URLs inside the HTML.\n\nTopic: ${prompt}\nPlan (titles): ${JSON.stringify(plan.map((p: any) => p.title))}\n\nOutput format (JSON):\n{\n  "slideNumber": ${slideNumber},\n  "totalSlides": ${totalSlides},\n  "slide": {\n    "html": "<!DOCTYPE html>...full page HTML..."\n  }\n}\n\nLayout Contract (follow precisely):\n- Full document: <!DOCTYPE html><html>...<body>...</body></html>\n- Structure: <div class=\"slide\"><header class=\"title\">…</header><main class=\"content\">…</main></div>\n- Container sizing:\n  .slide { height: 100vh; width: 100vw; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; gap: 16px; padding: 48px 56px; overflow: hidden; }\n  .content { overflow: hidden; }\n- Typography: use clamp-based sizes to scale safely (examples):\n  h1 { font-size: clamp(28px, 6.0cqh, 56px); }\n  h2 { font-size: clamp(22px, 4.5cqh, 36px); }\n  p, li { font-size: clamp(14px, 2.6cqh, 20px); }\n- Lists: use <ul><li>…</li></ul> with consistent spacing; avoid long paragraphs on-slide.\n- Images: <img> must respect the box:\n  img { max-width: 100%; max-height: min(60vh, 65cqh); object-fit: cover; height: auto; }\n- Layout choices: prefer a single-column content area or a clean two-column (.two-col {display:grid;grid-template-columns:1.1fr .9fr;gap:24px;align-items:center;}).\n- Avoid: position:absolute (except subtle decorative overlays), fixed widths that exceed the container, transform-based layouts that escape the padding box, or any element causing scrollbars.\n\nRules:\n- The HTML should be a complete page and must fit entirely in a 16:9 viewport (no scrollbars, no clipping).\n- No external scripts; inline CSS is fine.\n- Use web-accessible images directly in <img> tags.\n- Keep content visually balanced and cohesive with professional spacing.\n- Do NOT rely on external CSS frameworks.`;
+You craft self-contained, beautiful slides as full HTML documents that ALWAYS render fully within a 16:9 viewport (no overflow or clipping). Keep on-slide text minimal and move detail to speaker notes. Your speaker notes are a presenter-ready script: readable verbatim, specific, and time-aware (≈45–90s).`;
+    const user = `Task: First, consider the full plan of slides for a presentation on the topic below. Then, generate ONLY slide ${slideNumber} of ${totalSlides} as a complete HTML document with its own inline styles (no external scripts). Also generate high-quality speaker notes. Images may be included directly via web URLs inside the HTML.
+
+Topic: ${prompt}
+Plan (titles): ${JSON.stringify(plan.map((p: any) => p.title))}
+
+Output format (JSON):
+{
+  "slideNumber": ${slideNumber},
+  "totalSlides": ${totalSlides},
+  "slide": {
+    "html": "<!DOCTYPE html>...full page HTML...",
+    "notes": "Write a concise presenter script in natural sentences (no headings or labels), ~45–90 seconds, with concrete specifics where helpful. End with an explicit transition that references the next slide title."
+  }
+}
+
+On-slide text style:
+- Use short phrases and ≤3 bullets where possible.
+- Avoid full sentences/paragraphs on the slide; move detail to notes.
+
+Layout Contract (follow precisely):
+- Full document: <!DOCTYPE html><html>...<body>...</body></html>
+- Structure: <div class="slide"><header class="title">…</header><main class="content">…</main></div>
+- Container sizing:
+  .slide { height: 100vh; width: 100vw; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; gap: 16px; padding: 48px 56px; overflow: hidden; }
+  .content { overflow: hidden; }
+- Typography: use clamp-based sizes to scale safely (examples):
+  h1 { font-size: clamp(28px, 6.0cqh, 56px); }
+  h2 { font-size: clamp(22px, 4.5cqh, 36px); }
+  p, li { font-size: clamp(14px, 2.6cqh, 20px); }
+- Lists: use <ul><li>…</li></ul> with consistent spacing; avoid long paragraphs on-slide.
+- Images: <img> must respect the box:
+  img { max-width: 100%; max-height: min(60vh, 65cqh); object-fit: cover; height: auto; }
+- Layout choices: prefer a single-column content area or a clean two-column (.two-col {display:grid;grid-template-columns:1.1fr .9fr;gap:24px;align-items:center;}).
+- Avoid: position:absolute (except subtle decorative overlays), fixed widths that exceed the container, transform-based layouts that escape the padding box, or any element causing scrollbars.
+
+Rules:
+- The HTML should be a complete page and must fit entirely in a 16:9 viewport (no scrollbars, no clipping).
+- No external scripts; inline CSS is fine.
+- Use web-accessible images directly in <img> tags.
+- Keep content visually balanced and cohesive with professional spacing.
+- Do NOT rely on external CSS frameworks.`;
 
     let parsed: any;
     try {
       const completion = await client.chat.completions.create({
-        model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+        model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
         messages: [
           { role: 'system', content: system },
-          { role: 'user', content: user },
+          { role: 'user', content: user + `\n\nSpeaker notes (script) quality bar:\n- Write as a read‑aloud script in natural sentences (no headings/labels).\n- Do not repeat the slide verbatim — add depth and specifics.\n- Include an explicit transition that references the next slide title.\n- Prefer concrete examples/data over generic statements.\n- Avoid clichéd openings like "Imagine" or "Picture this" unless clearly justified.\n\nPrewritten speaker notes for this slide (use as baseline; refine but keep flow; avoid starting with "Imagine"):\n${planNotes}` },
         ],
         temperature: Number(process.env.XAI_TEMPERATURE ?? 0.6),
         ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
@@ -89,10 +133,10 @@ You craft self-contained, beautiful slides as full HTML documents that ALWAYS re
         if (asJson && typeof asJson === 'object' && asJson.slide && asJson.slide.html) {
           parsed = asJson;
         } else {
-          parsed = { slideNumber, totalSlides, slide: { html: content, content: '' } };
+          parsed = { slideNumber, totalSlides, slide: { html: content, content: '', notes: '' } };
         }
       } catch {
-        parsed = { slideNumber, totalSlides, slide: { html: content, content: '' } };
+        parsed = { slideNumber, totalSlides, slide: { html: content, content: '', notes: '' } };
       }
     } catch (e) {
       // Network or provider failure: fallback to mock
@@ -101,6 +145,11 @@ You craft self-contained, beautiful slides as full HTML documents that ALWAYS re
     // Ensure numbering consistency
     parsed.slideNumber = slideNumber;
     parsed.totalSlides = totalSlides;
+    // Ensure notes presence by falling back to plan notes
+    if (!parsed.slide?.notes && planNotes) {
+      parsed.slide = parsed.slide || {};
+      parsed.slide.notes = planNotes;
+    }
 
     return new Response(JSON.stringify(parsed), { headers: { 'Content-Type': 'application/json' } });
   } catch (error) {

@@ -49,7 +49,7 @@ Respond with a strict JSON decision.`;
 
     const maxTokensEnv = process.env.XAI_MAX_TOKENS;
     const decisionResp = await client.chat.completions.create({
-      model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+      model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
@@ -105,7 +105,7 @@ Respond with a strict JSON decision.`;
     const editPrompt = `${topicLine}${planBlock}Current slide (JSON):\n${JSON.stringify(targetSlide, null, 2)}\n\nUser request: ${decision.editInstruction || prompt}\n\nReturn only minimal updated fields in 'updates'.`;
 
     const editResp = await client.chat.completions.create({
-      model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+      model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
       messages: [
         { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT + "\n\nKeep slides minimal and move detail to speaker notes when appropriate." },
         { role: 'user', content: editPrompt },

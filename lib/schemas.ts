@@ -5,7 +5,7 @@ export const SlideSchema = z.object({
   title: z.string().optional().describe('The title of the slide'),
   content: z.string().min(1).describe('The content of the slide in markdown format with bullet points'),
   html: z.string().optional().describe('Optional raw HTML snippet for precise layout (no scripts; minimal inline styles allowed)'),
-  notes: z.string().optional().describe('Detailed speaker notes with timing, key talking points, and delivery tips'),
+  notes: z.string().optional().describe('Presenter-ready script: natural sentences, ~45–90s, no headings/labels; includes concrete specifics where useful and ends with a clear transition referencing the next slide.'),
   layout: z.enum(['default', 'title', 'two-column', 'image', 'quote']).default('default').describe('The layout type for the slide'),
   backgroundColor: z.string().optional().describe('Background color in hex format (e.g., #1a1a1a, #2c3e50)'),
   textColor: z.string().optional().describe('Text color in hex format (e.g., #ffffff, #ecf0f1)'),
@@ -69,7 +69,7 @@ export const SlideSchemaJSON = {
     html: { type: 'string', description: 'Optional raw HTML for inner slide layout (no scripts; minimal inline styles allowed)' },
     notes: {
       type: 'string',
-      description: 'Detailed speaker notes with timing (~2 min), key talking points, and delivery tips'
+      description: 'Presenter-ready script: natural sentences (read aloud), ~45–90s, no headings/labels; include concrete specifics and end with a transition to the next slide.'
     },
     layout: {
       type: 'string',

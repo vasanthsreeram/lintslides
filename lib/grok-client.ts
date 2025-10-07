@@ -32,7 +32,7 @@ export async function createGrokCompletion(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+      model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
       messages,
       stream: options.stream ?? false,
       temperature: options.temperature ?? 0.7,

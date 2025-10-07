@@ -6,6 +6,7 @@ const PlanSchema = z.object({
   slides: z.array(z.object({
     title: z.string().min(1),
     objective: z.string().optional(),
+    notes: z.string().optional().describe('Presenter-ready notes/script for this slide: Hook, Objective, Key Talking Points, Evidence/Example, Transition, Timing (30–90s), Delivery Tips')
   })).min(1)
 });
 
@@ -21,12 +22,12 @@ export async function POST(req: Request) {
     const mock = {
       totalSlides: 6,
       slides: [
-        { title: `Introducing ${prompt}` },
-        { title: 'Agenda' },
-        { title: 'Key Idea #1' },
-        { title: 'Key Idea #2' },
-        { title: 'Summary' },
-        { title: 'Q&A' },
+        { title: `Introducing ${prompt}`, notes: `Hook: Why this matters now. Objective: Set expectations. Key points: problem, impact, promise. Evidence: brief stat. Transition: Agenda next. Timing: 45s. Delivery: confident, upbeat.` },
+        { title: 'Agenda', notes: `Hook: Roadmap benefits. Objective: Show structure. Key points: sections, flow, Q&A. Transition: First key idea. Timing: 30s. Delivery: crisp.` },
+        { title: 'Key Idea #1', notes: `Hook: Pain point. Objective: Introduce idea. Key points: what, why, how. Example: short story. Transition: next idea. Timing: 60–90s. Delivery: contrast + emphasis.` },
+        { title: 'Key Idea #2', notes: `Hook: Bridge from #1. Objective: Deepen insight. Key points: principle, tradeoff, tactic. Example: metric. Transition: summary. Timing: 60–90s. Delivery: deliberate.` },
+        { title: 'Summary', notes: `Hook: Recap value. Objective: Consolidate. Key points: 3 takeaways. Transition: Q&A. Timing: 45s. Delivery: energetic.` },
+        { title: 'Q&A', notes: `Hook: Invite discussion. Objective: Address concerns. Tips: repeat questions, timebox. Transition: closing thanks. Timing: variable. Delivery: open.` },
       ],
     };
 
@@ -37,11 +38,11 @@ export async function POST(req: Request) {
     const client = new OpenAI({ apiKey, baseURL: process.env.XAI_BASE_URL || 'https://api.x.ai/v1' });
     const maxTokensEnv = process.env.XAI_MAX_TOKENS;
 
-    const system = 'You are a presentation planner. Propose a concise slide-by-slide plan with titles (and optional one-line objectives). Keep it to 5–10 slides.';
-    const user = `Topic: ${prompt}\nReturn JSON: {\n  "totalSlides": number,\n  "slides": [{"title": string, "objective"?: string}]\n}`;
+    const system = 'You are a presentation planner and speaker coach. Propose a concise slide-by-slide plan with titles and include presenter-ready notes for each slide. Avoid clichéd openings like "Imagine" or "Picture this" unless context strongly warrants it.';
+    const user = `Topic: ${prompt}\nReturn JSON: {\n  "totalSlides": number,\n  "slides": [{"title": string, "objective"?: string, "notes"?: string}]\n}\n\nNotes quality (for each slide):\n- Structure: Hook (1 sentence), Objective (1 sentence), Key Talking Points (map to bullets; 1–2 lines each), Evidence/Example, Transition (reference next slide title), Timing (30–90s), Delivery Tips (tone, emphasis, pace)\n- Avoid starting with "Imagine" or similar clichés unless clearly appropriate.`;
 
     const completion = await client.chat.completions.create({
-      model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+      model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
@@ -79,4 +80,3 @@ export async function POST(req: Request) {
     return new Response(JSON.stringify({ error: 'Failed to build plan' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
   }
 }
-

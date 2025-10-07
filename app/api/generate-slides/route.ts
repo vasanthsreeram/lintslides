@@ -7,7 +7,7 @@ import { CreateSlideSchemaJSON } from '@/lib/schemas';
 const SlideDataSchema = z.object({
   title: z.string().optional().describe('The title of the slide'),
   content: z.string().describe('The content of the slide in markdown format with bullet points (use \\n for line breaks)'),
-  notes: z.string().optional().describe('Detailed speaker notes with timing (~2 min), key talking points, and delivery tips'),
+  notes: z.string().optional().describe('High-quality speaker notes with: Hook, Objective, Key Talking Points (mapped to bullets), Evidence/Example, explicit Transition to next slide, Timing (30–90s), and Delivery Tips (tone, emphasis, pace).'),
   layout: z.enum(['default', 'title', 'two-column', 'image', 'quote']).default('default').describe('The layout type for the slide'),
   backgroundColor: z.string().optional().describe('Background color in hex format (e.g., #1a1a1a, #2c3e50)'),
   textColor: z.string().optional().describe('Text color in hex format (e.g., #ffffff, #ecf0f1)'),
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
         }
         const maxTokensEnv = process.env.XAI_MAX_TOKENS;
         const completion = await client.chat.completions.create({
-          model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+          model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
           messages: [
             { role: 'system', content: SLIDE_GENERATION_SYSTEM_PROMPT },
             { role: 'user', content: createSlidePrompt(prompt) },
@@ -152,7 +152,7 @@ export async function POST(req: Request) {
           }
           const maxTokensEnv = process.env.XAI_MAX_TOKENS;
           const completion = await client.chat.completions.create({
-            model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+            model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
             messages: [
               { role: 'system', content: SLIDE_GENERATION_SYSTEM_PROMPT },
               { role: 'user', content: createSlidePrompt(prompt) },

@@ -33,7 +33,7 @@ export async function POST(req: Request) {
 
     const maxTokensEnv = process.env.XAI_MAX_TOKENS;
     const completion = await client.chat.completions.create({
-      model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+      model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
       messages: [
         { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT + "\n\nWhen asked to edit, output only a complete HTML document. Do not wrap in JSON." },
         { role: 'user', content: editPrompt },
