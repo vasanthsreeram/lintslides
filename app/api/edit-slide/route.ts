@@ -1,12 +1,11 @@
 import OpenAI from 'openai';
 import { SLIDE_EDIT_SYSTEM_PROMPT } from '@/lib/prompts';
-import { UpdateSlideSchema, UpdateSlideSchemaJSON } from '@/lib/schemas';
 
 export async function POST(req: Request) {
   try {
-    const { slideId, currentSlide, userRequest } = await req.json();
+    const { slideId, currentSlide, userRequest, context, html } = await req.json();
 
-    if (!slideId || !currentSlide || !userRequest) {
+    if (!slideId || (!currentSlide && !html) || !userRequest) {
       return new Response(
         JSON.stringify({ error: 'Missing required parameters' }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
@@ -21,21 +20,13 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create the edit prompt
-    const editPrompt = `Current slide:
-${JSON.stringify(currentSlide, null, 2)}
+    // Create the edit prompt (HTML in / HTML out)
+    const planTitles = Array.isArray(context?.planTitles) ? context.planTitles : [];
+    const topicLine = context?.topic ? `Original topic: ${context.topic}\n` : '';
+    const planBlock = planTitles.length ? `Plan titles: ${JSON.stringify(planTitles)}\n` : '';
+    const currentHtml = html || (typeof currentSlide?.html === 'string' ? currentSlide.html : '');
 
-User request: ${userRequest}
-
-Update the slide according to the user's request. Output the updated slide in JSON format:
-\`\`\`json
-{
-  "slideId": "${slideId}",
-  "updates": {
-    // Only include fields that need to be updated
-  }
-}
-\`\`\``;
+    const editPrompt = `${topicLine}${planBlock}Current slide HTML (full page):\n\n${currentHtml}\n\nUser request: ${userRequest}\n\nReturn ONLY the updated slide as a complete HTML document (<!DOCTYPE html> ...). No JSON, no explanations.`;
 
     // Use OpenAI-compatible client pointing at xAI for strict structured output
     const client = new OpenAI({ apiKey, baseURL: 'https://api.x.ai/v1' });
@@ -44,17 +35,9 @@ Update the slide according to the user's request. Output the updated slide in JS
     const completion = await client.chat.completions.create({
       model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
       messages: [
-        { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT },
+        { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT + "\n\nWhen asked to edit, output only a complete HTML document. Do not wrap in JSON." },
         { role: 'user', content: editPrompt },
       ],
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'UpdateSlide',
-          schema: UpdateSlideSchemaJSON,
-          strict: true,
-        },
-      },
       temperature: Number(process.env.XAI_TEMPERATURE ?? 0.7),
       ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
     });
@@ -67,12 +50,9 @@ Update the slide according to the user's request. Output the updated slide in JS
       );
     }
 
-    // Parse and validate strictly
-    const parsed = JSON.parse(content);
-    const validated = UpdateSlideSchema.parse(parsed);
-
+    // Return new HTML directly in a small JSON envelope
     return new Response(
-      JSON.stringify(validated),
+      JSON.stringify({ slideId, html: content }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   } catch (error) {

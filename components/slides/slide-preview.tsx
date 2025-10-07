@@ -6,15 +6,14 @@ import { slidesToMarkdown } from "@/lib/slide-parser";
 import { Button } from "@/components/ui/button";
 import { Download, Presentation, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { motion } from "framer-motion";
-import { useSlideEditing } from "@/hooks/use-slide-editing";
+// Editing is user-driven only; no auto-refit
 
 interface SlidePreviewProps {
   onClose?: () => void;
 }
 
 export function SlidePreview({ onClose }: SlidePreviewProps) {
-  const { slides, editingSlideId, setSelectedSlideId } = useSlides();
-  const { editSlide } = useSlideEditing();
+  const { slides, setSelectedSlideId } = useSlides();
   const [currentIndex, setCurrentIndex] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const retryRef = useRef<Record<string, number>>({});
@@ -26,41 +25,22 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
     setSelectedSlideId(slide?.id || null);
   }, [slides.length, currentIndex, setSelectedSlideId]);
 
-  const toStableImageUrl = (url?: string, seed?: string) => {
-    if (!url || !seed) return url || "";
-    try {
-      const u = new URL(url);
-      // picsum: https://picsum.photos/800/600 -> https://picsum.photos/seed/{seed}/800/600
-      if (u.hostname.includes('picsum.photos')) {
-        if (!u.pathname.includes('/seed/')) {
-          const parts = u.pathname.split('/').filter(Boolean);
-          // Expect [width, height]
-          if (parts.length >= 2) {
-            const width = parts[0];
-            const height = parts[1];
-            return `${u.protocol}//${u.host}/seed/${encodeURIComponent(seed)}/${width}/${height}${u.search || ''}`;
-          }
-        }
-        return url; // already seeded or unrecognized path
-      }
-      // unsplash random: add stable sig param to freeze selection
-      if (u.hostname.includes('unsplash.com') && (u.pathname.includes('/random') || u.hostname.startsWith('source.'))) {
-        if (!u.searchParams.has('sig')) u.searchParams.set('sig', seed);
-        return u.toString();
-      }
-      return url;
-    } catch {
-      return url || "";
-    }
-  };
+  // No URL rewriting; keep provider-selected aesthetics intact
 
   const htmlDoc = useMemo(() => {
     const slide = slides[currentIndex];
     if (!slide) return "";
 
+    // If slide.html is a full document, render it as-is
+    const raw = slide.html || '';
+    const looksFullDoc = /<!DOCTYPE\s+html/i.test(raw) || /<html[\s>]/i.test(raw);
+    if (raw && looksFullDoc) {
+      return raw;
+    }
+
     const title = slide.title || "";
-    const contentHtml = slide.html
-      ? slide.html
+    const contentHtml = raw
+      ? raw
       : (slide.content || "")
           .split("\n")
           .map((l) => l.trim())
@@ -74,7 +54,7 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
     const overlayColor = slide.overlayColor || "#000000";
     const overlayOpacity = typeof slide.overlayOpacity === "number" ? slide.overlayOpacity : 0;
 
-    const effectiveUrl = toStableImageUrl(slide.image?.url, slide.id);
+    const effectiveUrl = slide.image?.url;
     const imageBg = slide.image?.position === "background" && effectiveUrl
       ? `background-image: url('${effectiveUrl}'); background-size: ${slide.image?.size || "cover"}; background-position: center;`
       : "";
@@ -158,24 +138,7 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
     doc.open();
     doc.write(htmlDoc);
     doc.close();
-
-    // After render, check overflow and auto-refit once
-    const slide = slides[currentIndex];
-    if (!slide) return;
-    setTimeout(() => {
-      try {
-        const container = doc.querySelector('.content') as HTMLElement | null;
-        const box = container || doc.documentElement;
-        const overflows = box.scrollHeight > box.clientHeight + 4 || box.scrollWidth > box.clientWidth + 4;
-        if (!overflows) return;
-        const count = retryRef.current[slide.id] || 0;
-        if (count >= 1) return; // only auto-refit once
-        retryRef.current[slide.id] = count + 1;
-        const instruction = 'Refit this slide for a strict 16:9 presentation viewport with no overflow or clipping. Keep meaning and any existing image.url. Return a compact html layout in the html field using minimal inline styles and a clean, Apple Keynote-like aesthetic.';
-        void editSlide(slide.id, slide, instruction);
-      } catch {}
-    }, 150);
-  }, [htmlDoc, slides, currentIndex, editSlide]);
+  }, [htmlDoc, slides, currentIndex]);
 
   const handlePrev = () => {
     setCurrentIndex((i) => Math.max(0, i - 1));
@@ -197,6 +160,8 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
+
+  const currentSlide = slides[currentIndex];
 
   return (
     <div className="h-full flex flex-col">
@@ -257,6 +222,19 @@ export function SlidePreview({ onClose }: SlidePreviewProps) {
                     </button>
                   </>
                 )}
+              </div>
+            </div>
+
+            {/* Speaker Notes Panel */}
+            <div className="mt-4 max-w-5xl mx-auto w-full">
+              <div className="glass-strong rounded-xl border border-gray-200/60 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-sm font-semibold text-gray-800">Speaker Notes</h3>
+                  <div className="text-xs text-gray-500">{slides.length > 0 ? `Slide ${currentIndex + 1}/${slides.length}` : ''}</div>
+                </div>
+                <div className="text-sm text-gray-700 max-h-40 overflow-y-auto whitespace-pre-wrap leading-relaxed">
+                  {currentSlide?.notes?.trim() ? currentSlide.notes : 'No notes for this slide.'}
+                </div>
               </div>
             </div>
           </motion.div>

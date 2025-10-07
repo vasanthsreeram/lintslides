@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 export function InputForm() {
   const [input, setInput] = useState('');
   const { addMessage, updateMessage, isGenerating, setIsGenerating } = useChat();
-  const { slides, addSlides, setEditingSlideId, selectedSlideId } = useSlides();
+  const { slides, addSlides, setEditingSlideId, selectedSlideId, setPlanTitles, setLastTopic, planTitles, lastTopic } = useSlides();
   const { generate } = useSlideGeneration();
   const { editSlide } = useSlideEditing();
 
@@ -48,6 +48,10 @@ export function InputForm() {
           prompt: userMessage,
           slides,
           selectedSlideIndex: selectedSlideId ? slides.findIndex(s => s.id === selectedSlideId) : undefined,
+          context: {
+            topic: lastTopic || userMessage,
+            planTitles,
+          },
         }),
       });
 
@@ -68,7 +72,10 @@ export function InputForm() {
         await generate(
           userMessage,
           async (plan) => {
-            const titles = Array.isArray(plan?.slides) ? plan.slides.map((s: any, i: number) => `${i + 1}. ${s.title}`).join('\n') : '';
+            const titlesArr: string[] = Array.isArray(plan?.slides) ? plan.slides.map((s: any) => s.title) : [];
+            setPlanTitles(titlesArr);
+            setLastTopic(userMessage);
+            const titles = titlesArr.map((t, i) => `${i + 1}. ${t}`).join('\n');
             updateMessage(assistantMessageId, {
               content: `Plan:\n${titles || '(no titles)'}\n\nStarting generation…`,
               isStreaming: true,

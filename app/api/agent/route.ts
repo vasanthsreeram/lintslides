@@ -4,7 +4,7 @@ import { SLIDE_EDIT_SYSTEM_PROMPT } from '@/lib/prompts';
 
 export async function POST(req: Request) {
   try {
-    const { prompt, slides, selectedSlideIndex } = await req.json();
+    const { prompt, slides, selectedSlideIndex, context } = await req.json();
 
     if (!prompt || !Array.isArray(slides)) {
       return new Response(
@@ -33,7 +33,12 @@ export async function POST(req: Request) {
 
     const system = `You are an assistant that decides which existing slide to edit based on a user request. Always choose a single best matching slide index if the intent is to edit. Prefer the currently selected slide if it's a plausible target. If the user clearly asks to create/add/generate new slides, choose action generate. If the request is ambiguous, ask a brief clarification question.`;
 
-    const user = `User request: ${prompt}
+    const topicLine = context?.topic ? `Original topic: ${context.topic}\n` : '';
+    const planBlock = Array.isArray(context?.planTitles) && context.planTitles.length
+      ? `Plan titles: ${JSON.stringify(context.planTitles)}\n`
+      : '';
+
+    const user = `${topicLine}${planBlock}User request: ${prompt}
 
 Slides (zero-based indices):
 ${slideSummaries.map(s => `- [${s.index}] ${s.title} :: ${s.contentPreview.join(' | ')}`).join('\n')}
@@ -97,12 +102,12 @@ Respond with a strict JSON decision.`;
     const targetSlide = slides[targetIndex];
 
     // Use the edit tool (same strict JSON schema)
-    const editPrompt = `Current slide (JSON):\n${JSON.stringify(targetSlide, null, 2)}\n\nUser request: ${decision.editInstruction || prompt}\n\nReturn only minimal updated fields in 'updates'.`;
+    const editPrompt = `${topicLine}${planBlock}Current slide (JSON):\n${JSON.stringify(targetSlide, null, 2)}\n\nUser request: ${decision.editInstruction || prompt}\n\nReturn only minimal updated fields in 'updates'.`;
 
     const editResp = await client.chat.completions.create({
       model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
       messages: [
-        { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT },
+        { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT + "\n\nKeep slides minimal and move detail to speaker notes when appropriate." },
         { role: 'user', content: editPrompt },
       ],
       response_format: {

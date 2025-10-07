@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useChat } from '@/providers/ChatProvider';
 import { useSlides } from '@/providers/SlideProvider';
+import { useSlideGeneration } from '@/hooks/use-slide-generation';
 import { Message } from './message';
 import { InputForm } from './input-form';
 import { PanelRightClose, PanelRightOpen, Loader2 } from 'lucide-react';
@@ -15,8 +16,9 @@ interface ThreadProps {
 }
 
 export function Thread({ onTogglePreview, previewOpen = true }: ThreadProps) {
-  const { messages, isGenerating } = useChat();
-  const { editingSlideId, slides } = useSlides();
+  const { messages, isGenerating, addMessage, updateMessage, setIsGenerating } = useChat();
+  const { editingSlideId, slides, addSlides, selectedSlideId, setPlanTitles, setLastTopic } = useSlides();
+  const { generate } = useSlideGeneration();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -68,14 +70,41 @@ export function Thread({ onTogglePreview, previewOpen = true }: ThreadProps) {
               <p className="text-gray-600">
                 Describe the presentation you want to create, and I'll generate professional slides with detailed speaker notes.
               </p>
-              <div className="mt-6 space-y-2 text-sm text-gray-500">
-                <p className="font-medium">Try something like:</p>
-                <ul className="space-y-2 text-left">
-                  <li className="glass-strong p-2 rounded-lg">"Create a 5-slide pitch deck about AI in healthcare"</li>
-                  <li className="glass-strong p-2 rounded-lg">"Make a presentation on climate change solutions"</li>
-                  <li className="glass-strong p-2 rounded-lg">"Generate slides for a product launch presentation"</li>
-                </ul>
-              </div>
+              <Suggestions onPick={async (topic) => {
+                if (isGenerating) return;
+                // Post messages
+                addMessage({ role: 'user', content: topic });
+                const assistantMessageId = addMessage({ role: 'assistant', content: '', isStreaming: true });
+                setIsGenerating(true);
+                try {
+                  const generatedSlides: any[] = [];
+                  await generate(
+                    topic,
+                    async (plan) => {
+                      const titlesArr: string[] = Array.isArray(plan?.slides) ? plan.slides.map((s: any) => s.title) : [];
+                      setPlanTitles(titlesArr);
+                      setLastTopic(topic);
+                      const titles = titlesArr.map((t, i) => `${i + 1}. ${t}`).join('\n');
+                      updateMessage(assistantMessageId, { content: `Plan:\n${titles || '(no titles)'}\n\nStarting generation…`, isStreaming: true });
+                    },
+                    (slide, slideNumber, totalSlides) => {
+                      generatedSlides.push(slide);
+                      addSlides([slide]);
+                      updateMessage(assistantMessageId, { content: `Created slide ${slideNumber}/${totalSlides}.`, slides: generatedSlides, isStreaming: true });
+                    },
+                    () => {
+                      updateMessage(assistantMessageId, { content: `Generated ${generatedSlides.length} slides successfully!`, isStreaming: false, slides: generatedSlides });
+                    },
+                    (status) => {
+                      updateMessage(assistantMessageId, { content: status, isStreaming: true });
+                    }
+                  );
+                } catch (err) {
+                  updateMessage(assistantMessageId, { error: err instanceof Error ? err.message : 'Unknown error', isStreaming: false });
+                } finally {
+                  setIsGenerating(false);
+                }
+              }} />
             </motion.div>
           </div>
         ) : (
@@ -112,6 +141,30 @@ export function Thread({ onTogglePreview, previewOpen = true }: ThreadProps) {
       {/* Input */}
       <div className="flex-none glass-strong border-t border-gray-200/50 px-6 py-4 backdrop-blur-sm">
         <InputForm />
+      </div>
+    </div>
+  );
+}
+
+function Suggestions({ onPick }: { onPick: (topic: string) => void | Promise<void> }) {
+  const ideas = [
+    'Create a 5-slide pitch deck about AI in healthcare',
+    'Make a presentation on climate change solutions',
+    'Generate slides for a product launch presentation',
+  ];
+  return (
+    <div className="mt-6 text-sm text-gray-500">
+      <p className="font-medium mb-2">Try something like:</p>
+      <div className="flex flex-col gap-2 text-left">
+        {ideas.map((t) => (
+          <button
+            key={t}
+            className="text-left glass-strong p-2 rounded-lg hover:bg-white/60 transition border border-gray-200/60"
+            onClick={() => onPick(t)}
+          >
+            “{t}”
+          </button>
+        ))}
       </div>
     </div>
   );

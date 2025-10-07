@@ -5,7 +5,7 @@ import { useSlides } from '@/providers/SlideProvider';
 export function useSlideEditing() {
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { updateSlide } = useSlides();
+  const { updateSlide, planTitles, lastTopic } = useSlides();
 
   const editSlide = useCallback(async (
     slideId: string,
@@ -22,7 +22,12 @@ export function useSlideEditing() {
         body: JSON.stringify({
           slideId,
           currentSlide,
-          userRequest
+          html: currentSlide.html,
+          userRequest,
+          context: {
+            topic: lastTopic,
+            planTitles,
+          }
         }),
       });
 
@@ -32,13 +37,13 @@ export function useSlideEditing() {
 
       const result = await response.json();
 
-      // Apply updates to the slide
+      // New contract: server returns { slideId, html }
       const updatedSlide = {
         ...currentSlide,
-        ...result.updates
-      };
+        html: typeof result.html === 'string' ? result.html : currentSlide.html,
+      } as Slide;
 
-      updateSlide(slideId, result.updates);
+      updateSlide(slideId, { html: updatedSlide.html });
 
       return updatedSlide;
     } catch (err) {

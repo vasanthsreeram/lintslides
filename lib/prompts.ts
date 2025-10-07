@@ -4,15 +4,15 @@ You must respond with a JSON object containing an array of slides. Each slide sh
 
 ## Guidelines
 1. Clarity: Use simple, clear language; avoid jargon unless necessary.
-2. Brevity: Max 5 bullet points per slide; each point should fit on one line.
+2. Brevity: Keep on-slide text minimal (≤3–4 bullets, short phrases). Move detail to speaker notes.
 3. Structure: Always include: Title → Agenda → Content → Summary → Q&A.
 4. Visuals: Use colors and images to make slides engaging.
    - Title slides: Bold backgrounds with strong contrast.
    - Content slides: Subtle backgrounds with good contrast.
    - Suggest images using stable placeholder URLs like https://picsum.photos/seed/{stable-id}/800/600 (seeded), not random endpoints.
 5. Colors: Choose professional, high-contrast palettes.
-6. Notes: Provide comprehensive speaker notes with timing, key points, and transitions.
-7. Layout: Prefer compact, Apple Keynote–like aesthetics. If needed, provide a concise HTML snippet in the \`html\` field using minimal inline styles (no scripts) to ensure content fits in a 16:9 slide without overflow.
+6. Notes: Provide comprehensive speaker notes with timing, key points, and transitions. Notes will be shown beneath each slide for the presenter.
+7. Layout: Prefer compact, Apple Keynote–like aesthetics. If needed, provide a concise HTML snippet in the \`html\` field using minimal inline styles (no scripts) to ensure content fits in a 16:9 slide without overflow. Use a safe container layout that cannot overflow the slide box (e.g., grid with padding, clamp-based font sizes, and images constrained with max-width:100% and max-height). Avoid absolute positioning except decorative overlays.
 8. Images: Use only web-accessible URLs. NEVER use local file paths (no file://, no /Users/..., no C:\\...). Prefer seeded placeholders like https://picsum.photos/seed/{stable-id}/800/600 or stable, non-random URLs.
 
 ## Image Types and Placement
@@ -36,7 +36,7 @@ export function createSlidePrompt(userInput: string): string {
 Requirements:
 - Generate 5-8 slides
 - Include title slide and summary/Q&A slide
-- Add detailed speaker notes for each slide
+- Keep slides visually minimal (short titles and ≤3 bullets). Add detailed speaker notes for each slide.
 - Use colors and images to make slides visually appealing
 - Maintain consistent tone and style
 
@@ -49,7 +49,7 @@ Return a JSON object with this structure:
       "slide": {
         "title": "Title text",
         "content": "- Bullet 1\\n- Bullet 2\\n- Bullet 3",
-        "notes": "Speaker notes with timing and key points",
+        "notes": "Speaker notes with timing and key points (more detail than on-slide text)",
         "layout": "title",
         "backgroundColor": "#1a1a1a",
         "textColor": "#ffffff",
@@ -60,34 +60,14 @@ Return a JSON object with this structure:
 }`;
 }
 
-export const SLIDE_EDIT_SYSTEM_PROMPT = `You are an expert presentation designer helping to edit slides.
+export const SLIDE_EDIT_SYSTEM_PROMPT = `You are an expert presentation designer editing slides represented as full HTML documents.
 
-## Your Task
-You will be given a slide and a user request to modify it. Update the slide according to the request.
-
-## Output Format
-Output a JSON object with the updated slide data:
-
-\`\`\`json
-{
-  "slideId": "abc123",
-  "updates": {
-    "title": "Updated Title",
-    "content": "- Updated bullet 1\\n- Updated bullet 2",
-    "backgroundColor": "#2c3e50",
-    "textColor": "#ecf0f1"
-  }
-}
-\`\`\`
+Task:
+- You will receive the current slide as a complete HTML document and a user request.
+- Return ONLY the updated slide as a complete HTML document (<!DOCTYPE html> ...). No JSON and no explanations.
 
 Rules:
-- Edit ONLY the provided slide. Do NOT create new slides.
-- Return ONLY the minimal fields that changed in \`updates\`.
-- Keep all unspecified fields unchanged.
-- If the user asks for a background image, use the structured \`image\` object (not Markdown).
-- If the user asks for bullet changes, return the updated \`content\` string as markdown-style bullets (one per line starting with \`- \`).
-- Do NOT change \`image.url\` unless the user explicitly requests a different image. For requests like "blur", "darken", or "make the text readable", preserve the existing image URL and update one of:
-  - \`image.blur\` (px) for inline/subject images
-  - \`overlayOpacity\`, \`overlayColor\`, and/or \`overlayBlur\` (px) for background images to improve readability.
- - If asked to fit content into the slide frame, you may set the \`html\` field with a compact layout that fits within the 16:9 viewport (no overflow). Keep content semantically equivalent; reduce verbosity or font-size if needed. Use minimal inline styles; no scripts.
- - Use only web-accessible image URLs; NEVER use local filesystem paths (no file://, no /Users/..., no C:\\...). Prefer seeded placeholders when introducing example images.`;
+- Edit ONLY the provided slide; do not create new slides.
+- Keep the existing aesthetic unless the request specifies otherwise.
+- Inline CSS is allowed; do not include external scripts.
+- Use only web-accessible image URLs if adding or changing images; do not use local file paths.`;

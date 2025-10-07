@@ -1,9 +1,13 @@
 "use client";
 
 import { Message as MessageType } from '@/types/message';
-import { User, Sparkles, CheckCircle2, Loader2, Brain, Zap, Presentation } from 'lucide-react';
+import { User, Sparkles, CheckCircle2, Loader2, Brain, Zap, Presentation, Wand2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMemo } from 'react';
+import { Button } from '@/components/ui/button';
+import { useChat } from '@/providers/ChatProvider';
+import { useSlides } from '@/providers/SlideProvider';
+import { useSlideGeneration } from '@/hooks/use-slide-generation';
 
 interface MessageProps {
   message: MessageType;
@@ -90,6 +94,75 @@ export function Message({ message }: MessageProps) {
   // Check if we're in the initial "thinking" state (no content yet but streaming)
   const isThinking = isStreaming && !hasContent;
 
+  const { addMessage, updateMessage, isGenerating, setIsGenerating } = useChat();
+  const { addSlides, setPlanTitles, setLastTopic } = useSlides();
+  const { generate } = useSlideGeneration();
+
+  // Detect absolute file paths and file:// URLs referencing common asset types
+  const detectedPaths = useMemo(() => {
+    if (!hasContent) return [] as string[];
+    const regex = /(?:file:\/\/)?(\/[\w@.\-\s\/]+\.(?:png|jpe?g|gif|webp|pdf))/gi;
+    const matches = new Set<string>();
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(message.content)) !== null) {
+      const p = (m[1] || m[0] || '').trim();
+      if (p) matches.add(p);
+    }
+    return Array.from(matches);
+  }, [message.content, hasContent]);
+
+  const deriveTopicFromPath = (p: string) => {
+    try {
+      const last = p.split('/').filter(Boolean).pop() || p;
+      const noExt = last.replace(/\.[^.]+$/, '');
+      let topic = noExt.replace(/[_-]+/g, ' ');
+      topic = topic.replace(/^(screenshot|screen shot)/i, '').trim();
+      topic = topic.replace(/\bat\b\s*\d{1,2}[.:]\d{2}(?:[.:]\d{2})?\s*(AM|PM)?/i, '').trim();
+      topic = topic.replace(/\d{4}-\d{2}-\d{2}/, '').trim();
+      return topic || 'image';
+    } catch {
+      return 'image';
+    }
+  };
+
+  const handleGenerateFromPath = async (p: string) => {
+    if (isGenerating) return;
+    const topic = deriveTopicFromPath(p);
+
+    addMessage({ role: 'user', content: `Generate slides for: ${topic}` });
+    const assistantMessageId = addMessage({ role: 'assistant', content: '', isStreaming: true });
+    setIsGenerating(true);
+
+    try {
+      const generatedSlides: any[] = [];
+      await generate(
+        topic,
+        async (plan) => {
+          const titlesArr: string[] = Array.isArray(plan?.slides) ? plan.slides.map((s: any) => s.title) : [];
+          setPlanTitles(titlesArr);
+          setLastTopic(topic);
+          const titles = titlesArr.map((t, i) => `${i + 1}. ${t}`).join('\n');
+          updateMessage(assistantMessageId, { content: `Plan:\n${titles || '(no titles)'}\n\nStarting generation…`, isStreaming: true });
+        },
+        (slide, slideNumber, totalSlides) => {
+          generatedSlides.push(slide);
+          addSlides([slide]);
+          updateMessage(assistantMessageId, { content: `Created slide ${slideNumber}/${totalSlides}.`, slides: generatedSlides, isStreaming: true });
+        },
+        () => {
+          updateMessage(assistantMessageId, { content: `Generated ${generatedSlides.length} slides successfully!`, isStreaming: false, slides: generatedSlides });
+        },
+        (status) => {
+          updateMessage(assistantMessageId, { content: status, isStreaming: true });
+        }
+      );
+    } catch (err) {
+      updateMessage(assistantMessageId, { error: err instanceof Error ? err.message : 'Unknown error', isStreaming: false });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div className={`max-w-[85%] ${isUser ? 'order-2' : 'order-1'}`}>
@@ -151,6 +224,29 @@ export function Message({ message }: MessageProps) {
                 }`}>
                   {message.content}
                   {!isUser && isStreaming && <TypingCursor />}
+                </div>
+              )}
+
+              {/* Detected file paths → quick action buttons */}
+              {detectedPaths.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {detectedPaths.map((p) => {
+                    const topic = deriveTopicFromPath(p);
+                    return (
+                      <Button
+                        key={p}
+                        variant="outline"
+                        size="sm"
+                        className="glass-strong border-gray-200/60"
+                        onClick={() => handleGenerateFromPath(p)}
+                        disabled={isGenerating}
+                        title={`Generate slides for: ${topic}`}
+                      >
+                        <Wand2 className="h-4 w-4 mr-2" />
+                        {topic}
+                      </Button>
+                    );
+                  })}
                 </div>
               )}
 
