@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const SlideSchema = z.object({
   title: z.string().optional().describe('The title of the slide'),
   content: z.string().min(1).describe('The content of the slide in markdown format with bullet points'),
-  html: z.string().optional().describe('Optional raw HTML snippet to render inside the slide (no scripts/styles, semantic tags only)'),
+  html: z.string().optional().describe('Optional raw HTML snippet for precise layout (no scripts; minimal inline styles allowed)'),
   notes: z.string().optional().describe('Detailed speaker notes with timing, key talking points, and delivery tips'),
   layout: z.enum(['default', 'title', 'two-column', 'image', 'quote']).default('default').describe('The layout type for the slide'),
   backgroundColor: z.string().optional().describe('Background color in hex format (e.g., #1a1a1a, #2c3e50)'),
@@ -21,18 +21,8 @@ export const SlideSchema = z.object({
     widthPercent: z.number().optional().describe('Subject image width percent for two-column layouts (e.g., 40)'),
     blur: z.number().optional().describe('Blur (px) applied to the image (or via overlay for background)')
   }).optional().describe('Image configuration for the slide'),
-  transition: z.string().optional().describe('Reveal.js transition effect (e.g., slide, fade, zoom)'),
-  // Advanced features
-  fragmentsAll: z.boolean().optional().describe('If true, make each bullet item a fragment'),
-  autoAnimate: z.boolean().optional().describe('Enable Reveal.js auto-animate for this slide'),
-  autoAnimateEasing: z.string().optional().describe('Auto-animate easing, e.g., ease, ease-in-out'),
-  autoAnimateDuration: z.number().optional().describe('Auto-animate duration in milliseconds'),
-  backgroundVideo: z.string().optional().describe('Background video URL'),
-  backgroundIframe: z.string().optional().describe('Background iframe URL'),
   backgroundPosition: z.string().optional().describe('Background position, e.g., center, 50% 50%'),
-  backgroundRepeat: z.string().optional().describe('Background repeat, e.g., no-repeat, repeat'),
-  backgroundTransition: z.string().optional().describe('Background transition type'),
-  dataState: z.string().optional().describe('Custom slide state identifier')
+  backgroundRepeat: z.string().optional().describe('Background repeat, e.g., no-repeat, repeat')
 }).extend({
   overlayColor: z.string().optional().describe('Overlay color for readability (default #000000)'),
   overlayOpacity: z.number().optional().describe('Overlay opacity 0..1 (default 0.35 for background images)'),
@@ -76,10 +66,7 @@ export const SlideSchemaJSON = {
       type: 'string',
       description: 'The content of the slide in markdown format with bullet points'
     },
-    html: {
-      type: 'string',
-      description: 'Optional raw HTML for inner slide layout (no scripts/styles)'
-    },
+    html: { type: 'string', description: 'Optional raw HTML for inner slide layout (no scripts; minimal inline styles allowed)' },
     notes: {
       type: 'string',
       description: 'Detailed speaker notes with timing (~2 min), key talking points, and delivery tips'
@@ -148,34 +135,6 @@ export const SlideSchemaJSON = {
       },
       required: ['url', 'position']
     },
-    transition: {
-      type: 'string',
-      description: 'Reveal.js transition effect (e.g., slide, fade, zoom, convex)'
-    },
-    fragmentsAll: {
-      type: 'boolean',
-      description: 'If true, make each bullet item a fragment'
-    },
-    autoAnimate: {
-      type: 'boolean',
-      description: 'Enable Reveal.js auto-animate for this slide'
-    },
-    autoAnimateEasing: {
-      type: 'string',
-      description: 'Auto-animate easing, e.g., ease, ease-in-out'
-    },
-    autoAnimateDuration: {
-      type: 'number',
-      description: 'Auto-animate duration in milliseconds'
-    },
-    backgroundVideo: {
-      type: 'string',
-      description: 'Background video URL'
-    },
-    backgroundIframe: {
-      type: 'string',
-      description: 'Background iframe URL'
-    },
     backgroundPosition: {
       type: 'string',
       description: 'Background position, e.g., center, 50% 50%'
@@ -183,14 +142,6 @@ export const SlideSchemaJSON = {
     backgroundRepeat: {
       type: 'string',
       description: 'Background repeat, e.g., no-repeat, repeat'
-    },
-    backgroundTransition: {
-      type: 'string',
-      description: 'Background transition type'
-    },
-    dataState: {
-      type: 'string',
-      description: 'Custom slide state identifier'
     },
     overlayColor: {
       type: 'string',

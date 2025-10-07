@@ -67,11 +67,18 @@ export function InputForm() {
         const generatedSlides: any[] = [];
         await generate(
           userMessage,
-          () => {},
+          async (plan) => {
+            const titles = Array.isArray(plan?.slides) ? plan.slides.map((s: any, i: number) => `${i + 1}. ${s.title}`).join('\n') : '';
+            updateMessage(assistantMessageId, {
+              content: `Plan:\n${titles || '(no titles)'}\n\nStarting generation…`,
+              isStreaming: true,
+            });
+          },
           (slide, slideNumber, totalSlides) => {
             generatedSlides.push(slide);
             addSlides([slide]);
             updateMessage(assistantMessageId, {
+              content: `Created slide ${slideNumber}/${totalSlides}.`,
               slides: generatedSlides,
               isStreaming: true,
             });
@@ -81,6 +88,12 @@ export function InputForm() {
               content: `Generated ${generatedSlides.length} slides successfully!`,
               isStreaming: false,
               slides: generatedSlides,
+            });
+          },
+          (status) => {
+            updateMessage(assistantMessageId, {
+              content: status,
+              isStreaming: true,
             });
           }
         );

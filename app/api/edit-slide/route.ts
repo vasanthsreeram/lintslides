@@ -40,6 +40,7 @@ Update the slide according to the user's request. Output the updated slide in JS
     // Use OpenAI-compatible client pointing at xAI for strict structured output
     const client = new OpenAI({ apiKey, baseURL: 'https://api.x.ai/v1' });
 
+    const maxTokensEnv = process.env.XAI_MAX_TOKENS;
     const completion = await client.chat.completions.create({
       model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
       messages: [
@@ -55,7 +56,7 @@ Update the slide according to the user's request. Output the updated slide in JS
         },
       },
       temperature: Number(process.env.XAI_TEMPERATURE ?? 0.7),
-      max_tokens: Number(process.env.XAI_MAX_TOKENS ?? 2000),
+      ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
     });
 
     const content = completion.choices[0]?.message?.content;

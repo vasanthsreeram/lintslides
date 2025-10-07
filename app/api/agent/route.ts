@@ -42,6 +42,7 @@ Currently selected slide index: ${Number.isInteger(selectedSlideIndex) ? selecte
 
 Respond with a strict JSON decision.`;
 
+    const maxTokensEnv = process.env.XAI_MAX_TOKENS;
     const decisionResp = await client.chat.completions.create({
       model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
       messages: [
@@ -57,7 +58,7 @@ Respond with a strict JSON decision.`;
         },
       },
       temperature: Number(process.env.XAI_TEMPERATURE ?? 0.3),
-      max_tokens: Number(process.env.XAI_MAX_TOKENS ?? 700),
+      ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
     });
 
     const decisionContent = decisionResp.choices[0]?.message?.content;
@@ -113,7 +114,7 @@ Respond with a strict JSON decision.`;
         },
       },
       temperature: Number(process.env.XAI_TEMPERATURE ?? 0.3),
-      max_tokens: Number(process.env.XAI_MAX_TOKENS ?? 800),
+      ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
     });
 
     const editContent = editResp.choices[0]?.message?.content;
@@ -143,4 +144,3 @@ Respond with a strict JSON decision.`;
     );
   }
 }
-

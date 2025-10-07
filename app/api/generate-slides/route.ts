@@ -18,7 +18,8 @@ const SlideDataSchema = z.object({
     size: z.enum(['cover', 'contain']).optional().describe('How the image should be sized'),
     alt: z.string().optional().describe('Alt text for accessibility')
   }).optional().describe('Image configuration for the slide'),
-  transition: z.string().optional().describe('Reveal.js transition effect (e.g., slide, fade, zoom)')
+  backgroundPosition: z.string().optional().describe('Background position, e.g., center, 50% 50%'),
+  backgroundRepeat: z.string().optional().describe('Background repeat, e.g., no-repeat, repeat')
 });
 
 // Schema for a complete slide with metadata
@@ -35,7 +36,7 @@ const PresentationSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const { prompt } = await req.json();
+    const { prompt, stream: shouldStream } = await req.json();
 
     if (!prompt) {
       return new Response(
@@ -45,25 +46,111 @@ export async function POST(req: Request) {
     }
 
     const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) {
-      return new Response(
-        JSON.stringify({ error: 'XAI_API_KEY not configured' }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
+
+    // Helper: local mock slides for development or fallback
+    const buildMock = (topic: string) => {
+      const total = 5;
+      const mk = (n: number, t: string, items: string[]) => ({
+        slideNumber: n,
+        totalSlides: total,
+        slide: {
+          title: t,
+          content: items.map((i) => `- ${i}`).join('\n'),
+          notes: `~1 min. Key points for ${t}.`,
+          layout: n === 1 ? 'title' : (n === total ? 'quote' : 'default'),
+          backgroundColor: n === 1 ? '#111827' : '#ffffff',
+          textColor: n === 1 ? '#ffffff' : '#0f172a',
+          titleColor: n === 1 ? '#60a5fa' : '#111827',
+        },
+      });
+      return {
+        slides: [
+          mk(1, `Introducing ${topic}`, ['Why it matters', 'What we will cover', 'Who it is for']),
+          mk(2, 'Agenda', ['Overview', 'Key ideas', 'Examples', 'Wrap-up']),
+          mk(3, 'Key Idea #1', ['Short, scannable bullets', 'One idea per line', 'Keep it visual']),
+          mk(4, 'Key Idea #2', ['Use contrast for readability', 'Prefer succinct wording', 'Show, don\'t tell']),
+          mk(5, 'Summary & Next Steps', ['Recap the takeaways', 'Invite questions', 'Suggest a clear action']),
+        ],
+      };
+    };
+
+    // Initialize OpenAI client configured for xAI (if available)
+    const client = apiKey
+      ? new OpenAI({ apiKey: apiKey, baseURL: 'https://api.x.ai/v1' })
+      : null;
+
+    // If non-streaming requested, return a single JSON payload
+    if (!shouldStream) {
+      try {
+        if (!client) {
+          const mock = buildMock(prompt);
+          return new Response(JSON.stringify(mock), { headers: { 'Content-Type': 'application/json' } });
+        }
+        const maxTokensEnv = process.env.XAI_MAX_TOKENS;
+        const completion = await client.chat.completions.create({
+          model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+          messages: [
+            { role: 'system', content: SLIDE_GENERATION_SYSTEM_PROMPT },
+            { role: 'user', content: createSlidePrompt(prompt) },
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'PresentationSlides',
+              schema: {
+                type: 'object',
+                properties: {
+                  slides: {
+                    type: 'array',
+                    items: CreateSlideSchemaJSON,
+                    description: 'Array of all slides in the presentation',
+                  },
+                },
+                required: ['slides'],
+              },
+              strict: true,
+            },
+          },
+          temperature: Number(process.env.XAI_TEMPERATURE ?? 0.7),
+          ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
+        });
+
+        const content = completion.choices[0]?.message?.content;
+        if (!content) {
+          return new Response(
+            JSON.stringify({ error: 'No content in response' }),
+            { status: 500, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const parsed = JSON.parse(content);
+        return new Response(JSON.stringify(parsed), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      } catch (error) {
+        console.error('Generation error (batch):', error);
+        // Fallback to mock content in case of provider error
+        const mock = buildMock(prompt);
+        return new Response(JSON.stringify(mock), { headers: { 'Content-Type': 'application/json' } });
+      }
     }
 
-    // Initialize OpenAI client configured for xAI
-    const client = new OpenAI({
-      apiKey: apiKey,
-      baseURL: 'https://api.x.ai/v1',
-    });
-
-    // Create SSE stream
+    // Create SSE stream (shouldStream === true)
     const encoder = new TextEncoder();
-    const stream = new ReadableStream({
+    const sseStream = new ReadableStream({
       async start(controller) {
         try {
           // Request strict structured JSON using a JSON Schema, then stream slides to client
+          if (!client) {
+            const mock = buildMock(prompt);
+            for (const slideData of mock.slides) {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'slide', data: slideData })}\n\n`));
+              await new Promise((r) => setTimeout(r, 60));
+            }
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            return;
+          }
+          const maxTokensEnv = process.env.XAI_MAX_TOKENS;
           const completion = await client.chat.completions.create({
             model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
             messages: [
@@ -89,7 +176,7 @@ export async function POST(req: Request) {
               },
             },
             temperature: Number(process.env.XAI_TEMPERATURE ?? 0.7),
-            max_tokens: Number(process.env.XAI_MAX_TOKENS ?? 4000),
+            ...(maxTokensEnv ? { max_tokens: Number(maxTokensEnv) } : {}),
           });
 
           const content = completion.choices[0]?.message?.content;
@@ -109,19 +196,26 @@ export async function POST(req: Request) {
           controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         } catch (error) {
           console.error('Generation error:', error);
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({
-              type: 'error',
-              error: error instanceof Error ? error.message : 'Failed to generate slides'
-            })}\n\n`)
-          );
+          // Fallback to mocked streaming slides
+          try {
+            const mock = buildMock(prompt);
+            for (const slideData of mock.slides) {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'slide', data: slideData })}\n\n`));
+              await new Promise((r) => setTimeout(r, 60));
+            }
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          } catch {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: 'error', error: 'Failed to generate slides' })}\n\n`)
+            );
+          }
         } finally {
           controller.close();
         }
       },
     });
 
-    return new Response(stream, {
+    return new Response(sseStream, {
       headers: {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',

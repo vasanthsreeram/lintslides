@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Thread } from "@/components/chat/thread";
-import { RevealPreview } from "@/components/slides/reveal-preview";
+import { SlidePreview } from "@/components/slides/slide-preview";
 import { HistorySidebar } from "@/components/chat/history-sidebar";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSlides } from "@/providers/SlideProvider";
@@ -75,7 +75,7 @@ export default function Home() {
                 transition={{ type: "spring", stiffness: 300, damping: 30 }}
                 className="w-1/2 h-full glass-strong shadow-2xl"
               >
-                <RevealPreview onClose={() => setPreviewOpen(false)} />
+                <SlidePreview onClose={() => setPreviewOpen(false)} />
               </motion.div>
             )}
           </AnimatePresence>
