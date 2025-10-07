@@ -36,7 +36,7 @@ const PresentationSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const { prompt, stream: shouldStream } = await req.json();
+    const { prompt, stream: shouldStream, contextFiles } = await req.json();
 
     if (!prompt) {
       return new Response(
@@ -79,6 +79,11 @@ export async function POST(req: Request) {
       ? new OpenAI({ apiKey: apiKey, baseURL: 'https://api.x.ai/v1' })
       : null;
 
+    // Build optional attachments context
+    const attachments = Array.isArray(contextFiles) && contextFiles.length
+      ? `\n\nAttached media/files (may inform content and can be referenced via their URLs):\n${contextFiles.map((f: any, i: number) => `  ${i + 1}. ${f.name} — ${f.type || 'file'} ${f.url ? `(served at ${f.url})` : ''}`).join('\n')}`
+      : '';
+
     // If non-streaming requested, return a single JSON payload
     if (!shouldStream) {
       try {
@@ -91,7 +96,7 @@ export async function POST(req: Request) {
           model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
           messages: [
             { role: 'system', content: SLIDE_GENERATION_SYSTEM_PROMPT },
-            { role: 'user', content: createSlidePrompt(prompt) },
+            { role: 'user', content: createSlidePrompt(`${prompt}${attachments}`) },
           ],
           response_format: {
             type: 'json_schema',
@@ -155,7 +160,7 @@ export async function POST(req: Request) {
             model: process.env.AI_MODEL || 'grok-4-fast-reasoning',
             messages: [
               { role: 'system', content: SLIDE_GENERATION_SYSTEM_PROMPT },
-              { role: 'user', content: createSlidePrompt(prompt) },
+              { role: 'user', content: createSlidePrompt(`${prompt}${attachments}`) },
             ],
             response_format: {
               type: 'json_schema',

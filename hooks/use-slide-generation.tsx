@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'react';
 import { Slide } from '@/types/slide';
 
+type ContextFile = { name: string; url: string; type: string; size?: number };
+
 export function useSlideGeneration() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -10,7 +12,8 @@ export function useSlideGeneration() {
     onPlan: (plan: any) => void | Promise<void>,
     onSlide: (slide: Slide, slideNumber: number, totalSlides: number) => void,
     onComplete: () => void,
-    onStatus?: (status: string) => void
+    onStatus?: (status: string) => void,
+    contextFiles?: ContextFile[]
   ) => {
     setIsGenerating(true);
     setError(null);
@@ -20,7 +23,7 @@ export function useSlideGeneration() {
       const planResp = await fetch('/api/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt, contextFiles }),
       });
       if (!planResp.ok) {
         try {
@@ -41,7 +44,7 @@ export function useSlideGeneration() {
         const singleResp = await fetch('/api/generate-slide', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, plan: Array.isArray(plan?.slides) ? plan.slides : titles.map(t => ({ title: t })), slideNumber: i }),
+          body: JSON.stringify({ prompt, plan: Array.isArray(plan?.slides) ? plan.slides : titles.map(t => ({ title: t })), slideNumber: i, contextFiles }),
         });
 
         if (!singleResp.ok) {

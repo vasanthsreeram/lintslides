@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 
 export async function POST(req: Request) {
   try {
-    const { prompt, plan, slideNumber } = await req.json();
+    const { prompt, plan, slideNumber, contextFiles } = await req.json();
     if (!prompt || !Array.isArray(plan) || typeof slideNumber !== 'number') {
       return new Response(JSON.stringify({ error: 'prompt, plan (array), and slideNumber are required' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
     }
@@ -69,7 +69,36 @@ export async function POST(req: Request) {
 
     const system = `You are a senior presentation designer and front-end developer.
 You craft self-contained, beautiful slides as full HTML documents that ALWAYS render fully within a 16:9 viewport (no overflow or clipping). Keep on-slide text minimal and move detail to speaker notes. Your speaker notes are a presenter-ready script: readable verbatim, specific, and time-aware (≈45–90s).`;
-    const user = `Task: First, consider the full plan of slides for a presentation on the topic below. Then, generate ONLY slide ${slideNumber} of ${totalSlides} as a complete HTML document with its own inline styles (no external scripts). Also generate high-quality speaker notes. Images may be included directly via web URLs inside the HTML.
+    // Build attachment block and inline small text excerpts to actually inform content
+    let attachments = '';
+    if (Array.isArray(contextFiles) && contextFiles.length) {
+      attachments = `\n\nAvailable uploaded media (use in this slide where appropriate; refer via <img src=...>):\n${contextFiles.map((f: any, i: number) => `  ${i + 1}. ${f.name} — ${f.type || 'file'} ${f.url ? `(served at ${f.url})` : ''}`).join('\n')}`;
+      try {
+        const { readFile } = await import('fs/promises');
+        const pathMod = await import('path');
+        const inlinableExt = new Set(['.txt', '.md', '.csv', '.json']);
+        const excerpts: string[] = [];
+        for (const f of contextFiles as any[]) {
+          const url: string | undefined = f?.url;
+          if (!url) continue;
+          const ext = pathMod.default.extname(url).toLowerCase();
+          if (!inlinableExt.has(ext)) continue;
+          const filename = url.startsWith('/uploads/') ? url.slice('/uploads/'.length) : null;
+          if (!filename) continue;
+          const diskPath = pathMod.default.join(process.cwd(), 'public', 'uploads', filename);
+          try {
+            const data = await readFile(diskPath, 'utf8');
+            const snippet = data.slice(0, 20000);
+            excerpts.push(`\n--- Begin excerpt: ${f.name} ---\n${snippet}\n--- End excerpt ---`);
+          } catch {}
+        }
+        if (excerpts.length) {
+          attachments += `\n\nContext excerpts from uploaded text files (partial):${excerpts.join('\n')}`;
+        }
+      } catch {}
+    }
+
+    const user = `Task: First, consider the full plan of slides for a presentation on the topic below. Then, generate ONLY slide ${slideNumber} of ${totalSlides} as a complete HTML document with its own inline styles (no external scripts). Also generate high-quality speaker notes. Images may be included directly via web URLs inside the HTML.${attachments}
 
 Topic: ${prompt}
 Plan (titles): ${JSON.stringify(plan.map((p: any) => p.title))}

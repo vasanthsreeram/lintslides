@@ -12,7 +12,7 @@ const PlanSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const { prompt } = await req.json();
+    const { prompt, contextFiles } = await req.json();
     if (!prompt || typeof prompt !== 'string') {
       return new Response(JSON.stringify({ error: 'prompt is required' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
     }
@@ -38,8 +38,47 @@ export async function POST(req: Request) {
     const client = new OpenAI({ apiKey, baseURL: process.env.XAI_BASE_URL || 'https://api.x.ai/v1' });
     const maxTokensEnv = process.env.XAI_MAX_TOKENS;
 
-    const system = 'You are a presentation planner and speaker coach. Propose a concise slide-by-slide plan with titles and ALWAYS include high-quality presenter-ready notes for each slide as a read-aloud script. Avoid clichéd openings like "Imagine" or "Picture this" unless context strongly warrants it. The JSON MUST include a notes field for every slide.';
-    const user = `Topic: ${prompt}\nReturn JSON: {\n  "totalSlides": number,\n  "slides": [{"title": string, "objective"?: string, "notes": string}]\n}\n\nSpeaker notes (for each slide) quality bar:\n- Write a presenter-ready script in natural sentences (no headings/labels)\n- Timing: ~45–90 seconds\n- Include concrete Talking Points mapped to bullets, Evidence/Example, and an explicit Transition that references the next slide title\n- Include Delivery Tips (tone, emphasis, pace) inline where natural\n- Do NOT start with "Imagine" or similar clichés unless clearly appropriate.`;
+    const system = 'You are a presentation planner and speaker coach. Propose a concise slide-by-slide plan with titles and ALWAYS include high-quality presenter-ready notes for each slide as a read-aloud script. Avoid clichéd openings like "Imagine" or "Picture this" unless context strongly warrants it. The JSON MUST include a notes field for every slide. When media files (images/docs) are provided, incorporate their relevant information into the plan.';
+
+    // Try to inline small text excerpts (txt/md/csv/json) to actually inform planning
+    let contextBlock = '';
+    if (Array.isArray(contextFiles) && contextFiles.length) {
+      const entries: string[] = [];
+      for (let i = 0; i < contextFiles.length; i++) {
+        const f = contextFiles[i];
+        const line = `  ${i + 1}. ${f.name} — ${f.type || 'file'} ${f.url ? `(served at ${f.url})` : ''}`;
+        entries.push(line);
+      }
+      contextBlock = `\n\nAttached media/files (may inform content):\n${entries.join('\n')}`;
+      // Attempt to inline text content excerpts
+      try {
+        const { readFile } = await import('fs/promises');
+        const pathMod = await import('path');
+        const inlinableExt = new Set(['.txt', '.md', '.csv', '.json']);
+        const excerpts: string[] = [];
+        for (const f of contextFiles as any[]) {
+          const url: string | undefined = f?.url;
+          if (!url) continue;
+          const ext = pathMod.default.extname(url).toLowerCase();
+          if (!inlinableExt.has(ext)) continue;
+          const filename = url.startsWith('/uploads/') ? url.slice('/uploads/'.length) : null;
+          if (!filename) continue;
+          const diskPath = pathMod.default.join(process.cwd(), 'public', 'uploads', filename);
+          try {
+            const data = await readFile(diskPath, 'utf8');
+            const snippet = data.slice(0, 20000);
+            excerpts.push(`\n--- Begin excerpt: ${f.name} ---\n${snippet}\n--- End excerpt ---`);
+          } catch {}
+        }
+        if (excerpts.length) {
+          contextBlock += `\n\nContext excerpts from uploaded text files (partial):${excerpts.join('\n')}`;
+        }
+      } catch {
+        // ignore fs issues in serverless; local dev only
+      }
+    }
+
+    const user = `Topic: ${prompt}${contextBlock}\nReturn JSON: {\n  "totalSlides": number,\n  "slides": [{"title": string, "objective"?: string, "notes": string}]\n}\n\nSpeaker notes (for each slide) quality bar:\n- Write a presenter-ready script in natural sentences (no headings/labels)\n- Timing: ~45–90 seconds\n- Include concrete Talking Points mapped to bullets, Evidence/Example, and an explicit Transition that references the next slide title\n- Include Delivery Tips (tone, emphasis, pace) inline where natural\n- Do NOT start with "Imagine" or similar clichés unless clearly appropriate.`;
 
     const completion = await client.chat.completions.create({
       model: process.env.AI_MODEL || 'grok-4-fast-reasoning',

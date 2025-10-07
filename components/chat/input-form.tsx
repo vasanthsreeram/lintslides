@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, FormEvent, KeyboardEvent } from 'react';
+import { useState, FormEvent, KeyboardEvent, useRef } from 'react';
 import { useChat } from '@/providers/ChatProvider';
 import { useSlides } from '@/providers/SlideProvider';
 import { useSlideGeneration } from '@/hooks/use-slide-generation';
@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button';
 
 export function InputForm() {
   const [input, setInput] = useState('');
+  const [attachments, setAttachments] = useState<{ name: string; url: string; type: string; size?: number }[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { addMessage, updateMessage, isGenerating, setIsGenerating } = useChat();
   const { slides, addSlides, setEditingSlideId, selectedSlideId, setPlanTitles, setLastTopic, planTitles, lastTopic } = useSlides();
   const { generate } = useSlideGeneration();
@@ -137,6 +139,8 @@ export function InputForm() {
               isStreaming: true,
             });
           }
+          ,
+          attachments
         );
         setIsGenerating(false);
         return;
@@ -185,6 +189,29 @@ export function InputForm() {
     }
   };
 
+  const handlePickFiles = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    try {
+      const form = new FormData();
+      Array.from(files).forEach((f) => form.append('files', f));
+      const resp = await fetch('/api/upload', { method: 'POST', body: form });
+      if (!resp.ok) throw new Error('Upload failed');
+      const json = await resp.json();
+      if (Array.isArray(json?.files)) {
+        setAttachments((prev) => [...prev, ...json.files]);
+      }
+      // reset input so same file can be selected again if needed
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      console.error('Upload error:', err);
+    }
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -193,8 +220,33 @@ export function InputForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex gap-3 items-end">
-      <div className="flex-1 relative">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+      {attachments.length > 0 && (
+        <div className="flex flex-wrap gap-2 text-xs">
+          {attachments.map((f, idx) => (
+            <span key={`${f.url}-${idx}`} className="px-2 py-1 rounded-md bg-gray-100 text-gray-700 border border-gray-200">
+              {f.name}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-3 items-end">
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          multiple
+          onChange={handleFilesSelected}
+        />
+        <Button
+          type="button"
+          onClick={handlePickFiles}
+          disabled={isGenerating}
+          className="h-12 px-4 glass-strong bg-white border border-gray-200 text-gray-700 rounded-xl shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          Attach
+        </Button>
+        <div className="flex-1 relative">
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -211,24 +263,25 @@ export function InputForm() {
         <div className="absolute right-2 bottom-2 text-xs text-gray-400">
           {isGenerating ? '' : 'Press Enter to send'}
         </div>
+        </div>
+        <Button
+          type="submit"
+          disabled={isGenerating || !input.trim()}
+          className="h-12 px-6 glass-strong bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary text-white font-medium rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isGenerating ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Generating
+            </>
+          ) : (
+            <>
+              <Send className="h-4 w-4 mr-2" />
+              Send
+            </>
+          )}
+        </Button>
       </div>
-      <Button
-        type="submit"
-        disabled={isGenerating || !input.trim()}
-        className="h-12 px-6 glass-strong bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary text-white font-medium rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {isGenerating ? (
-          <>
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            Generating
-          </>
-        ) : (
-          <>
-            <Send className="h-4 w-4 mr-2" />
-            Send
-          </>
-        )}
-      </Button>
     </form>
   );
 }
