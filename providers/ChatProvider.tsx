@@ -5,7 +5,7 @@ import { Message } from '@/types/message';
 
 interface ChatContextType {
   messages: Message[];
-  addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => void;
+  addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => string;
   updateMessage: (id: string, updates: Partial<Message>) => void;
   clearMessages: () => void;
   isGenerating: boolean;
@@ -25,6 +25,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       timestamp: new Date(),
     };
     setMessages(prev => [...prev, newMessage]);
+    return newMessage.id;
   }, []);
 
   const updateMessage = useCallback((id: string, updates: Partial<Message>) => {

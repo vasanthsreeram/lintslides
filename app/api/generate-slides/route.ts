@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { z } from 'zod';
 import { SLIDE_GENERATION_SYSTEM_PROMPT, createSlidePrompt } from '@/lib/prompts';
+import { CreateSlideSchemaJSON } from '@/lib/schemas';
 
 // Schema for a single slide data object
 const SlideDataSchema = z.object({
@@ -62,52 +63,49 @@ export async function POST(req: Request) {
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          // Use JSON mode for structured output
+          // Request strict structured JSON using a JSON Schema, then stream slides to client
           const completion = await client.chat.completions.create({
-            model: 'grok-4-fast-non-reasoning',
+            model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
             messages: [
-              {
-                role: 'system',
-                content: SLIDE_GENERATION_SYSTEM_PROMPT,
-              },
-              {
-                role: 'user',
-                content: createSlidePrompt(prompt),
-              },
+              { role: 'system', content: SLIDE_GENERATION_SYSTEM_PROMPT },
+              { role: 'user', content: createSlidePrompt(prompt) },
             ],
-            response_format: { type: 'json_object' },
-            temperature: 0.7,
-            max_tokens: 4000,
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'PresentationSlides',
+                schema: {
+                  type: 'object',
+                  properties: {
+                    slides: {
+                      type: 'array',
+                      items: CreateSlideSchemaJSON,
+                      description: 'Array of all slides in the presentation',
+                    },
+                  },
+                  required: ['slides'],
+                },
+                strict: true,
+              },
+            },
+            temperature: Number(process.env.XAI_TEMPERATURE ?? 0.7),
+            max_tokens: Number(process.env.XAI_MAX_TOKENS ?? 4000),
           });
 
-          const content = completion.choices[0].message.content;
-          if (!content) {
-            throw new Error('No content in response');
-          }
+          const content = completion.choices[0]?.message?.content;
+          if (!content) throw new Error('No content in response');
 
-          // Parse and validate the JSON response using Zod
           const parsed = JSON.parse(content);
           const presentation = PresentationSchema.parse(parsed);
+          if (!presentation?.slides?.length) throw new Error('No slides generated');
 
-          if (!presentation || !presentation.slides) {
-            throw new Error('No slides generated');
-          }
-
-          // Stream each slide individually for progressive UI updates
           for (const slideData of presentation.slides) {
-            // Send slide event
             controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({
-                type: 'slide',
-                data: slideData
-              })}\n\n`)
+              encoder.encode(`data: ${JSON.stringify({ type: 'slide', data: slideData })}\n\n`)
             );
-
-            // Small delay between slides for better UX
-            await new Promise(resolve => setTimeout(resolve, 100));
+            await new Promise(r => setTimeout(r, 80));
           }
 
-          // Send completion event
           controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         } catch (error) {
           console.error('Generation error:', error);

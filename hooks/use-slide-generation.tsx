@@ -59,29 +59,52 @@ export function useSlideGeneration() {
               const parsed = JSON.parse(data);
 
               if (parsed.type === 'error') {
+                // Surface server error
                 throw new Error(parsed.error);
               } else if (parsed.type === 'slide') {
                 // Create slide from structured output data
                 const slideData = parsed.data;
+                // Be defensive: some providers may emit the slide object directly
+                const s = slideData?.slide ?? slideData;
+                if (!s) {
+                  console.warn('Received slide event without slide payload:', parsed);
+                  continue;
+                }
+                if (!(typeof s.content === 'string' && s.content.trim().length > 0) && !(typeof s.title === 'string' && s.title.trim().length > 0)) {
+                  // Ignore empty slides
+                  continue;
+                }
+
                 const slide: Slide = {
                   id: Math.random().toString(36).substring(7),
-                  title: slideData.slide.title,
-                  content: slideData.slide.content || '',
-                  notes: slideData.slide.notes,
-                  layout: slideData.slide.layout || 'default',
-                  backgroundColor: slideData.slide.backgroundColor,
-                  textColor: slideData.slide.textColor,
-                  titleColor: slideData.slide.titleColor,
-                  background: slideData.slide.background,
-                  transition: slideData.slide.transition,
-                  image: slideData.slide.image,
-                  order: slideData.slideNumber - 1
+                  title: s.title,
+                  content: s.content || '',
+                  html: s.html,
+                  notes: s.notes,
+                  layout: s.layout || 'default',
+                  backgroundColor: s.backgroundColor,
+                  textColor: s.textColor,
+                  titleColor: s.titleColor,
+                  background: s.background,
+                  transition: s.transition,
+                  image: s.image,
+                  fragmentsAll: s.fragmentsAll,
+                  autoAnimate: s.autoAnimate,
+                  autoAnimateEasing: s.autoAnimateEasing,
+                  autoAnimateDuration: s.autoAnimateDuration,
+                  backgroundVideo: s.backgroundVideo,
+                  backgroundIframe: s.backgroundIframe,
+                  backgroundPosition: s.backgroundPosition,
+                  backgroundRepeat: s.backgroundRepeat,
+                  backgroundTransition: s.backgroundTransition,
+                  dataState: s.dataState,
+                  order: (slideData.slideNumber ?? 1) - 1
                 };
-                onSlide(slide, slideData.slideNumber, slideData.totalSlides);
+                onSlide(slide, slideData.slideNumber ?? 1, slideData.totalSlides ?? 1);
               }
             } catch (e) {
-              console.error('Parse error:', e);
-              throw e;
+              // Ignore non-JSON or partial lines; continue streaming
+              continue;
             }
           }
         }

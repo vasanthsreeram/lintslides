@@ -24,6 +24,7 @@ export function parseSlideFromJSON(jsonData: any, order: number): Slide {
     id: Math.random().toString(36).substring(7),
     title: slideData.title,
     content: slideData.content || '',
+    html: slideData.html,
     notes: slideData.notes,
     layout: slideData.layout || 'default',
     backgroundColor: slideData.backgroundColor,
@@ -32,6 +33,19 @@ export function parseSlideFromJSON(jsonData: any, order: number): Slide {
     background: slideData.background,
     transition: slideData.transition,
     image: slideData.image,
+    fragmentsAll: slideData.fragmentsAll,
+    autoAnimate: slideData.autoAnimate,
+    autoAnimateEasing: slideData.autoAnimateEasing,
+    autoAnimateDuration: slideData.autoAnimateDuration,
+    backgroundVideo: slideData.backgroundVideo,
+    backgroundIframe: slideData.backgroundIframe,
+    backgroundPosition: slideData.backgroundPosition,
+    backgroundRepeat: slideData.backgroundRepeat,
+    backgroundTransition: slideData.backgroundTransition,
+    dataState: slideData.dataState,
+    overlayColor: slideData.overlayColor,
+    overlayOpacity: slideData.overlayOpacity,
+    overlayBlur: slideData.overlayBlur,
     order: order
   };
 }

@@ -11,6 +11,10 @@ interface SlideContextType {
   deleteSlide: (id: string) => void;
   clearSlides: () => void;
   setPresentation: (presentation: Presentation) => void;
+  editingSlideId?: string | null;
+  setEditingSlideId: (id: string | null) => void;
+  selectedSlideId?: string | null;
+  setSelectedSlideId: (id: string | null) => void;
 }
 
 const SlideContext = createContext<SlideContextType | undefined>(undefined);
@@ -18,6 +22,8 @@ const SlideContext = createContext<SlideContextType | undefined>(undefined);
 export function SlideProvider({ children }: { children: React.ReactNode }) {
   const [slides, setSlides] = useState<Slide[]>([]);
   const [presentation, setPresentation] = useState<Presentation | null>(null);
+  const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
+  const [selectedSlideId, setSelectedSlideId] = useState<string | null>(null);
 
   const addSlides = useCallback((newSlides: Slide[]) => {
     setSlides(prev => [...prev, ...newSlides]);
@@ -46,6 +52,10 @@ export function SlideProvider({ children }: { children: React.ReactNode }) {
       deleteSlide,
       clearSlides,
       setPresentation,
+      editingSlideId,
+      setEditingSlideId,
+      selectedSlideId,
+      setSelectedSlideId,
     }}>
       {children}
     </SlideContext.Provider>

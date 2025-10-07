@@ -1,4 +1,6 @@
+import OpenAI from 'openai';
 import { SLIDE_EDIT_SYSTEM_PROMPT } from '@/lib/prompts';
+import { UpdateSlideSchema, UpdateSlideSchemaJSON } from '@/lib/schemas';
 
 export async function POST(req: Request) {
   try {
@@ -35,65 +37,43 @@ Update the slide according to the user's request. Output the updated slide in JS
 }
 \`\`\``;
 
-    // Call Grok for non-streaming response
-    const grokResponse = await fetch('https://api.x.ai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
+    // Use OpenAI-compatible client pointing at xAI for strict structured output
+    const client = new OpenAI({ apiKey, baseURL: 'https://api.x.ai/v1' });
+
+    const completion = await client.chat.completions.create({
+      model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
+      messages: [
+        { role: 'system', content: SLIDE_EDIT_SYSTEM_PROMPT },
+        { role: 'user', content: editPrompt },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'UpdateSlide',
+          schema: UpdateSlideSchemaJSON,
+          strict: true,
+        },
       },
-      body: JSON.stringify({
-        model: process.env.AI_MODEL || 'grok-4-fast-non-reasoning',
-        messages: [
-          {
-            role: 'system',
-            content: SLIDE_EDIT_SYSTEM_PROMPT,
-          },
-          {
-            role: 'user',
-            content: editPrompt,
-          },
-        ],
-        temperature: 0.7,
-        max_tokens: 2000,
-      }),
+      temperature: Number(process.env.XAI_TEMPERATURE ?? 0.7),
+      max_tokens: Number(process.env.XAI_MAX_TOKENS ?? 2000),
     });
 
-    if (!grokResponse.ok) {
-      const errorText = await grokResponse.text();
-      console.error('Grok API error:', errorText);
+    const content = completion.choices[0]?.message?.content;
+    if (!content) {
       return new Response(
-        JSON.stringify({ error: `Grok API error: ${grokResponse.status}` }),
+        JSON.stringify({ error: 'No content in response' }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    const result = await grokResponse.json();
-    const content = result.choices[0]?.message?.content || '';
+    // Parse and validate strictly
+    const parsed = JSON.parse(content);
+    const validated = UpdateSlideSchema.parse(parsed);
 
-    // Extract JSON from response
-    const jsonMatch = content.match(/```json\s*([\s\S]*?)\s*```/);
-    if (jsonMatch) {
-      const updates = JSON.parse(jsonMatch[1]);
-      return new Response(
-        JSON.stringify(updates),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    } else {
-      // Try to parse the entire content as JSON
-      try {
-        const updates = JSON.parse(content);
-        return new Response(
-          JSON.stringify(updates),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      } catch (e) {
-        return new Response(
-          JSON.stringify({ error: 'Failed to parse AI response' }),
-          { status: 500, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-    }
+    return new Response(
+      JSON.stringify(validated),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
   } catch (error) {
     console.error('API error:', error);
     return new Response(

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useChat } from '@/providers/ChatProvider';
+import { useSlides } from '@/providers/SlideProvider';
 import { Message } from './message';
 import { InputForm } from './input-form';
 import { PanelRightClose, PanelRightOpen, Loader2 } from 'lucide-react';
@@ -14,7 +15,8 @@ interface ThreadProps {
 }
 
 export function Thread({ onTogglePreview, previewOpen = true }: ThreadProps) {
-  const { messages, isLoading } = useChat();
+  const { messages, isGenerating } = useChat();
+  const { editingSlideId, slides } = useSlides();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -88,14 +90,18 @@ export function Thread({ onTogglePreview, previewOpen = true }: ThreadProps) {
                 <Message message={message} />
               </motion.div>
             ))}
-            {isLoading && (
+            {isGenerating && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 className="flex items-center gap-2 text-gray-500"
               >
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span className="text-sm">Generating slides...</span>
+                <span className="text-sm">
+                  {editingSlideId
+                    ? `Editing slide ${Math.max(1, (slides.findIndex(s => s.id === editingSlideId) + 1))}...`
+                    : 'Generating slides...'}
+                </span>
               </motion.div>
             )}
             <div ref={bottomRef} />

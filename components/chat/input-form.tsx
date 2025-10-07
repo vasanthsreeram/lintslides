@@ -4,6 +4,7 @@ import { useState, FormEvent, KeyboardEvent } from 'react';
 import { useChat } from '@/providers/ChatProvider';
 import { useSlides } from '@/providers/SlideProvider';
 import { useSlideGeneration } from '@/hooks/use-slide-generation';
+import { useSlideEditing } from '@/hooks/use-slide-editing';
 import { parseSlides } from '@/lib/slide-parser';
 import { Send, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,8 +12,11 @@ import { Button } from '@/components/ui/button';
 export function InputForm() {
   const [input, setInput] = useState('');
   const { addMessage, updateMessage, isGenerating, setIsGenerating } = useChat();
-  const { addSlides } = useSlides();
+  const { slides, addSlides, setEditingSlideId, selectedSlideId } = useSlides();
   const { generate } = useSlideGeneration();
+  const { editSlide } = useSlideEditing();
+
+  // No local guessing: delegate selection to the agent API
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -28,9 +32,7 @@ export function InputForm() {
       content: userMessage,
     });
 
-    // Add assistant placeholder
-    const assistantMessageId = Math.random().toString(36).substring(7);
-    addMessage({
+    const assistantMessageId = addMessage({
       role: 'assistant',
       content: '',
       isStreaming: true,
@@ -38,33 +40,80 @@ export function InputForm() {
 
     setIsGenerating(true);
 
-    const generatedSlides: any[] = [];
-
     try {
-      await generate(
-        userMessage,
-        () => {}, // No longer using text content streaming
-        (slide, slideNumber, totalSlides) => {
-          // Add slide as it's generated
-          generatedSlides.push(slide);
-          addSlides([slide]);
+      const agentResp = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: userMessage,
+          slides,
+          selectedSlideIndex: selectedSlideId ? slides.findIndex(s => s.id === selectedSlideId) : undefined,
+        }),
+      });
 
-          // Update message to show progress
+      if (!agentResp.ok) throw new Error('Agent failed');
+      const agent = await agentResp.json();
+
+      if (agent.action === 'clarify') {
+        updateMessage(assistantMessageId, {
+          content: agent.clarification || 'Which slide should I edit?',
+          isStreaming: false,
+        });
+        setIsGenerating(false);
+        return;
+      }
+
+      if (agent.action === 'generate') {
+        const generatedSlides: any[] = [];
+        await generate(
+          userMessage,
+          () => {},
+          (slide, slideNumber, totalSlides) => {
+            generatedSlides.push(slide);
+            addSlides([slide]);
+            updateMessage(assistantMessageId, {
+              slides: generatedSlides,
+              isStreaming: true,
+            });
+          },
+          () => {
+            updateMessage(assistantMessageId, {
+              content: `Generated ${generatedSlides.length} slides successfully!`,
+              isStreaming: false,
+              slides: generatedSlides,
+            });
+          }
+        );
+        setIsGenerating(false);
+        return;
+      }
+
+      if (agent.action === 'edited') {
+        const targetIndex = agent.targetSlideIndex;
+        if (typeof targetIndex === 'number' && slides[targetIndex]) {
+          const slide = slides[targetIndex];
+          setEditingSlideId(slide.id);
+          await editSlide(slide.id, slide, userMessage);
           updateMessage(assistantMessageId, {
-            slides: generatedSlides,
-            isStreaming: true,
-          });
-        },
-        () => {
-          updateMessage(assistantMessageId, {
-            content: `Generated ${generatedSlides.length} slides successfully!`,
+            content: `Updated slide ${targetIndex + 1} successfully.`,
             isStreaming: false,
-            slides: generatedSlides,
           });
-
-          setIsGenerating(false);
+          setEditingSlideId(null);
+        } else {
+          updateMessage(assistantMessageId, {
+            content: 'Please specify which slide to edit (e.g., "edit slide 2").',
+            isStreaming: false,
+          });
         }
-      );
+        setIsGenerating(false);
+        return;
+      }
+
+      updateMessage(assistantMessageId, {
+        content: 'I could not determine the right action. Please try again.',
+        isStreaming: false,
+      });
+      setIsGenerating(false);
     } catch (error) {
       updateMessage(assistantMessageId, {
         error: error instanceof Error ? error.message : 'Unknown error',

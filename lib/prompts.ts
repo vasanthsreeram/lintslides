@@ -20,6 +20,23 @@ You must respond with a JSON object containing an array of slides. Each slide sh
    - Transitions to next slide
    - Audience engagement tips
 
+## Reveal.js Features You Can Use
+- Fragments: set 'fragmentsAll: true' to reveal each bullet incrementally.
+- Auto-animate: set 'autoAnimate: true' with optional 'autoAnimateEasing' and 'autoAnimateDuration'.
+- Backgrounds: use 'backgroundColor', 'background', 'backgroundVideo', 'backgroundIframe', 'backgroundPosition', 'backgroundRepeat', and 'backgroundTransition'.
+- Transitions: set per-slide 'transition' (e.g., slide, fade, zoom, convex).
+- Slide state: set 'dataState' for state-based styling.
+- Colors: 'textColor', 'titleColor'.
+
+## Image Types and Placement
+- Use two image types:
+  - Background image: set image.position = 'background' and optionally role = 'background'; readability can be supported with high-contrast text.
+  - Subject image: set image.position = 'inline' and role = 'subject'.
+- For subject images, choose a layout and placement:
+  - Two-column layout with image on the right: set layout = 'two-column', image.align = 'right', and optionally image.widthPercent (e.g., 40).
+  - Two-column layout with image on the left: set layout = 'two-column', image.align = 'left'.
+  - Text top and image at bottom center: set layout = 'image', image.align = 'center', image.vAlign = 'bottom'.
+
 ## Presentation Best Practices
 - Start with a hook (question, statistic, story)
 - Use the rule of 3 (three main points)
@@ -51,7 +68,11 @@ Return a JSON object with this structure:
         "backgroundColor": "#1a1a1a",
         "textColor": "#ffffff",
         "titleColor": "#3498db",
-        "transition": "slide"
+        "transition": "slide",
+        "fragmentsAll": true,
+        "autoAnimate": false,
+        "backgroundVideo": "",
+        "backgroundTransition": "fade"
       }
     }
   ]
@@ -78,4 +99,14 @@ Output a JSON object with the updated slide data:
 }
 \`\`\`
 
-Only include the fields that need to be updated. Keep other fields unchanged.`;
+Rules:
+- Edit ONLY the provided slide. Do NOT create new slides.
+- Return ONLY the minimal fields that changed in \`updates\`.
+- Keep all unspecified fields unchanged.
+- If the user asks for a background image, use the structured \`image\` object (not Markdown).
+- If the user asks for bullet changes, return the updated \`content\` string as markdown-style bullets (one per line starting with \`- \`).
+- Do NOT change \`image.url\` unless the user explicitly requests a different image. For requests like "blur", "darken", or "make the text readable", preserve the existing image URL and update one of:
+  - \`image.blur\` (px) for inline/subject images
+  - \`overlayOpacity\`, \`overlayColor\`, and/or \`overlayBlur\` (px) for background images to improve readability.
+ - If asked to fit content into the slide frame, you may set the \`html\` field with a compact layout that fits within the 16:9 viewport (no overflow). Keep content semantically equivalent; reduce verbosity or font-size if needed.
+`;
