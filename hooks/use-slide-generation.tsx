@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { Slide } from '@/types/slide';
 
 export function useSlideGeneration() {
   const [isGenerating, setIsGenerating] = useState(false);
@@ -7,6 +8,7 @@ export function useSlideGeneration() {
   const generate = useCallback(async (
     prompt: string,
     onChunk: (content: string) => void,
+    onSlide: (slide: Slide, slideNumber: number, totalSlides: number) => void,
     onComplete: () => void
   ) => {
     setIsGenerating(true);
@@ -54,10 +56,32 @@ export function useSlideGeneration() {
             }
 
             try {
-              const { content } = JSON.parse(data);
-              onChunk(content);
+              const parsed = JSON.parse(data);
+
+              if (parsed.type === 'error') {
+                throw new Error(parsed.error);
+              } else if (parsed.type === 'slide') {
+                // Create slide from structured output data
+                const slideData = parsed.data;
+                const slide: Slide = {
+                  id: Math.random().toString(36).substring(7),
+                  title: slideData.slide.title,
+                  content: slideData.slide.content || '',
+                  notes: slideData.slide.notes,
+                  layout: slideData.slide.layout || 'default',
+                  backgroundColor: slideData.slide.backgroundColor,
+                  textColor: slideData.slide.textColor,
+                  titleColor: slideData.slide.titleColor,
+                  background: slideData.slide.background,
+                  transition: slideData.slide.transition,
+                  image: slideData.slide.image,
+                  order: slideData.slideNumber - 1
+                };
+                onSlide(slide, slideData.slideNumber, slideData.totalSlides);
+              }
             } catch (e) {
               console.error('Parse error:', e);
+              throw e;
             }
           }
         }
@@ -65,6 +89,7 @@ export function useSlideGeneration() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
       console.error('Generation error:', err);
+      throw err;
     } finally {
       setIsGenerating(false);
     }

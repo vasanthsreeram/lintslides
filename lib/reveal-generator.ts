@@ -45,7 +45,13 @@ ${slidesHTML}
 function generateSlideHTML(slide: Slide): string {
   let html = '      <section';
 
-  if (slide.background) {
+  // Background handling
+  if (slide.image?.position === 'background') {
+    html += ` data-background="${slide.image.url}"`;
+    if (slide.image.size) {
+      html += ` data-background-size="${slide.image.size}"`;
+    }
+  } else if (slide.background) {
     html += ` data-background="${slide.background}"`;
   }
 
@@ -59,15 +65,28 @@ function generateSlideHTML(slide: Slide): string {
 
   html += '>\n';
 
+  // Create inline styles for text colors if specified
+  const titleStyle = slide.titleColor ? ` style="color: ${slide.titleColor};"` : '';
+  const textStyle = slide.textColor ? ` style="color: ${slide.textColor};"` : '';
+
+  // Title
   if (slide.title) {
     const HeadingTag = slide.layout === 'title' ? 'h1' : 'h2';
-    html += `        <${HeadingTag}>${escapeHTML(slide.title)}</${HeadingTag}>\n`;
+    html += `        <${HeadingTag}${titleStyle}>${escapeHTML(slide.title)}</${HeadingTag}>\n`;
   }
 
+  // Inline image
+  if (slide.image?.position === 'inline') {
+    const altText = slide.image.alt || 'Slide image';
+    const imageStyle = slide.image.size === 'contain' ? 'max-width: 100%; height: auto;' : 'width: 100%; height: auto;';
+    html += `        <img src="${escapeHTML(slide.image.url)}" alt="${escapeHTML(altText)}" style="${imageStyle}">\n`;
+  }
+
+  // Content
   if (slide.content) {
     const contentLines = slide.content.split('\n').filter(line => line.trim());
     if (contentLines.length > 0) {
-      html += '        <ul>\n';
+      html += `        <ul${textStyle}>\n`;
       contentLines.forEach(line => {
         const cleanLine = line.replace(/^- /, '').trim();
         if (cleanLine) {
@@ -78,6 +97,7 @@ function generateSlideHTML(slide: Slide): string {
     }
   }
 
+  // Speaker notes
   if (slide.notes) {
     html += `        <aside class="notes">\n          ${escapeHTML(slide.notes)}\n        </aside>\n`;
   }

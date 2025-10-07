@@ -17,6 +17,25 @@ export function parseSlides(content: string): Slide[] {
   return slides;
 }
 
+export function parseSlideFromJSON(jsonData: any, order: number): Slide {
+  const slideData = jsonData.slide || jsonData;
+
+  return {
+    id: Math.random().toString(36).substring(7),
+    title: slideData.title,
+    content: slideData.content || '',
+    notes: slideData.notes,
+    layout: slideData.layout || 'default',
+    backgroundColor: slideData.backgroundColor,
+    textColor: slideData.textColor,
+    titleColor: slideData.titleColor,
+    background: slideData.background,
+    transition: slideData.transition,
+    image: slideData.image,
+    order: order
+  };
+}
+
 function parseSlideContent(content: string, order: number): Slide {
   const lines = content.split('\n').map(line => line.trim()).filter(Boolean);
 
